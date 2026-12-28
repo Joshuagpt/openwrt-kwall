@@ -1008,7 +1008,7 @@
 		card.style.width = 'min(610px, 100%)';
 
 		var headRow = document.createElement('div');
-		headRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;padding:12px 16px 6px 16px;gap:8px;';
+		headRow.className = 'pw-gs-head-row';
 		var h3 = document.createElement('h3');
 		h3.style.cssText = 'margin:0 !important;padding:0 !important;font-size:15px;';
 		h3.textContent = '⚡ ' + gsT('title', '全局命令与设置面板');
@@ -1017,7 +1017,7 @@
 		var closeBtn = document.createElement('button');
 		closeBtn.type = 'button';
 		closeBtn.className = 'btn cbi-button cbi-button-neutral';
-		closeBtn.style.cssText = 'margin:0 !important;padding:2px 9px;font-size:12px;';
+		closeBtn.style.cssText = 'margin:0 !important;min-width:30px;min-height:30px !important;height:30px;padding:0 8px !important;font-size:12px;';
 		closeBtn.textContent = '✕';
 		headRight.appendChild(closeBtn);
 

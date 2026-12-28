@@ -875,8 +875,7 @@ end
 			</div>
 		</div>
 
-		<% if init_normal_count == 0 then %>
-		<div id="_pw_quickstart_box" class="pw-quickstart"
+		<div id="_pw_quickstart_box" class="pw-quickstart" style="<%=init_normal_count == 0 and '' or 'display:none;'%>"
 			ondragover="event.preventDefault();"
 			ondrop="event.preventDefault();if(event.dataTransfer&&event.dataTransfer.files&&event.dataTransfer.files[0]&&window.pwLoadQuickStartFile)window.pwLoadQuickStartFile(event.dataTransfer.files[0]);">
 			<div class="pw-quickstart-head">
@@ -898,12 +897,14 @@ end
 						<input id="pw_qs_group" class="cbi-input-text" type="text" placeholder="<%:Optional%>" />
 					</label>
 				</div>
-				<div>
-					<input id="pw_qs_submit_btn" class="btn cbi-button cbi-button-apply" type="button" onclick="pwSubmitQuickSetup(this)" value="<%:Import & Start Now%>" />
+				<div style="display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px;">
+					<% if init_normal_count > 0 then %>
+					<input id="pw_qs_import_only_btn" class="btn cbi-button cbi-button-action" type="button" style="margin:0 !important;" onclick="pwSubmitQuickSetup(this, false)" value="<%:Import%>" />
+					<% end %>
+					<input id="pw_qs_submit_btn" class="btn cbi-button cbi-button-apply" type="button" style="margin:0 !important;" onclick="pwSubmitQuickSetup(this, true)" value="<%:Import & Start Now%>" />
 				</div>
 			</div>
 		</div>
-		<% end %>
 
 		<div class="pw-bar-row pw-bar-net">
 			<div style="display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;">
@@ -973,15 +974,6 @@ end
 					<button type="button" id="pw_self_heal_btn" class="btn cbi-button cbi-button-apply" style="display:none;margin:0 !important;font-size:12px;padding:2px 10px;" onclick="pwSelfHealSwitchFastest(this)"></button>
 					<button type="button" class="btn cbi-button cbi-button-action" style="margin:0 !important;font-size:12px;padding:2px 10px;" onclick="pwOpenLiveSwitchFromAlert()">⚡ <%:Live Switch%></button>
 					<button type="button" class="pw-bare-btn" style="padding:2px 6px;font-size:15px;line-height:1;opacity:0.68;cursor:pointer;" title="<%:Hide%>" onclick="pwDismissPathDegradedStrip()">×</button>
-				</div>
-			</div>
-		</div>
-		<div id="pw_clock_skew_strip" class="alert-message warning pw-inline-alert" style="display:none;margin-top:10px;margin-bottom:0;">
-			<div class="pw-alert-body" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;width:100%;">
-				<div id="pw_clock_skew_body" style="min-width:0;flex:1 1 280px;font-size:12.5px;line-height:1.45;"></div>
-				<div style="display:inline-flex;align-items:center;gap:6px;flex-shrink:0;">
-					<button type="button" id="pw_clock_sync_btn" class="btn cbi-button cbi-button-apply" style="margin:0 !important;font-size:12px;padding:2px 10px;" onclick="pwSyncRouterClockNow(this)">⏱ <%:Sync Router Time Now%></button>
-					<button type="button" class="pw-bare-btn" style="padding:2px 6px;font-size:15px;line-height:1;opacity:0.68;cursor:pointer;" title="<%:Hide%>" onclick="document.getElementById('pw_clock_skew_strip').style.display='none';window._pwClockSkewDismissed=true;">×</button>
 				</div>
 			</div>
 		</div>
@@ -2722,17 +2714,22 @@ end
 				var box = document.getElementById("_pw_quickstart_box");
 				if (box) {
 					box.style.display = "";
+					try { box.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (e) {}
 					var ta = document.getElementById("pw_qs_input");
 					if (ta) ta.focus();
 				} else {
-					window.location.href = '<%=api.url("node_list")%>';
+					window.location.href = '<%=api.url("node_list")%>?tab=list&open_import=1';
 				}
 			};
 
 			window.pwToggleQuickSetup = function() {
 				var box = document.getElementById("_pw_quickstart_box");
-				if (!box) return;
-				if (box.style.display === "none") {
+				if (!box) {
+					window.pwOpenQuickSetup();
+					return;
+				}
+				var isHidden = (box.style.display === "none") || (typeof window.getComputedStyle === "function" && window.getComputedStyle(box).display === "none");
+				if (isHidden) {
 					window.pwOpenQuickSetup();
 				} else {
 					box.style.display = "none";
@@ -2758,7 +2755,6 @@ end
 				}
 			};
 
-			<% if init_normal_count == 0 then %>
 			var qsPreviewTimer = null;
 			var qsUnwrappedUrl = "";
 			window.pwLoadQuickStartFile = function(file) {
@@ -2804,8 +2800,6 @@ end
 						}).catch(function() {});
 				}, 220);
 			};
-
-			<% end %>
 
 			window.pwQuickToggle = function() {
 				var btn = document.getElementById("pw_quick_toggle_btn");
@@ -2857,8 +2851,8 @@ end
 				});
 			};
 
-			<% if init_normal_count == 0 then %>
-			window.pwSubmitQuickSetup = function(btn) {
+			window.pwSubmitQuickSetup = function(btn, autoStart) {
+				var isAutoStart = (autoStart !== false);
 				var ta = document.getElementById("pw_qs_input");
 				var raw = ta ? ta.value.replace(/\r\n|\r/g, "\n").trim() : "";
 				if (qsUnwrappedUrl && !raw.includes("\n")) raw = qsUnwrappedUrl;
@@ -2866,13 +2860,21 @@ end
 					if (ta) ta.focus();
 					return;
 				}
-				if (typeof decodeIfBase64 === "function" && raw.charAt(0) !== "{" && raw.charAt(0) !== "[" && raw.indexOf("://") === -1 && raw.indexOf("proxies:") === -1) {
+				if (typeof decodeIfBase64 === "function" && raw.charAt(0) !== "{" && raw.charAt(0) !== "[" && raw.indexOf("://") === -1 && raw.indexOf("proxies:") === -1 && raw.indexOf("proxy-providers:") === -1 && !/(?:^|\n)\s*\[Proxy\]/i.test(raw)) {
 					raw = decodeIfBase64(raw);
 				}
 				var group = (document.getElementById("pw_qs_group")?.value || "").trim();
 				var origTxt = btn.value;
-				btn.disabled = true;
-				btn.value = "<%:Importing & selecting optimal node…%>";
+				var busyTxt = isAutoStart ? "<%:Importing & selecting optimal node…%>" : "<%:Processing, please wait…%>";
+				var sibBtn1 = document.getElementById("pw_qs_submit_btn");
+				var sibBtn2 = document.getElementById("pw_qs_import_only_btn");
+				function setQsDisabled(dis) {
+					if (btn) btn.disabled = dis;
+					if (sibBtn1) sibBtn1.disabled = dis;
+					if (sibBtn2) sibBtn2.disabled = dis;
+				}
+				setQsDisabled(true);
+				btn.value = busyTxt;
 
 				var chunkSize = 32768;
 				var totalChunks = Math.max(1, Math.ceil(raw.length / chunkSize));
@@ -2880,7 +2882,7 @@ end
 				var idx = 0;
 				function sendChunk() {
 					if (totalChunks > 1) {
-						btn.value = "<%:Importing & selecting optimal node…%> (" + (idx + 1) + "/" + totalChunks + ")";
+						btn.value = busyTxt + " (" + (idx + 1) + "/" + totalChunks + ")";
 					}
 					var fd = new FormData();
 					fd.append("upload_id", uploadId);
@@ -2888,12 +2890,12 @@ end
 					fd.append("chunk_index", idx);
 					fd.append("total_chunks", totalChunks);
 					fd.append("group", group);
-					fd.append("auto_start", "1");
+					fd.append("auto_start", isAutoStart ? "1" : "0");
 					fetch('<%=api.url("quick_setup")%>', { method: "POST", body: fd })
 						.then(function(r) { return r.json(); })
 						.then(function(res) {
 							if (!res || res.code !== 1) {
-								btn.disabled = false;
+								setQsDisabled(false);
 								btn.value = origTxt;
 								var em = (res && res.data && res.data.message) ? res.data.message : "<%:Error%>"; if (window.pwToast) window.pwToast(em, "err"); else alert(em);
 								return;
@@ -2903,18 +2905,33 @@ end
 								sendChunk();
 							} else {
 								if (res.data && res.data.mode === "subscribe" && window.pwOpenSubscribeModal) {
-									window.pwOpenSubscribeModal({
+									var targetRedir = (res.data && res.data.redirect) ? res.data.redirect : (isAutoStart ? '<%=api.url("settings")%>' : '<%=api.url("node_list")%>');
+									var modalOpts = isAutoStart ? {
 										hideGoOnError: true,
 										onClose: function(done, finalStatus) {
-											btn.disabled = false;
+											setQsDisabled(false);
 											btn.value = origTxt;
 											if (done && finalStatus !== "error") {
 												window.location.href = '<%=api.url("settings")%>';
 											}
 										}
-									});
+									} : {
+										hideGoOnError: true,
+										redirectUrl: targetRedir,
+										goText: "<%:View Node List%>",
+										doneTpl: "<%:Subscription completed, opening Node List in %s seconds...%>",
+										warnTpl: "<%:Subscription finished with warnings, opening Node List in %s seconds...%>",
+									onClose: function(done, finalStatus) {
+											setQsDisabled(false);
+											btn.value = origTxt;
+											if (done && finalStatus !== "error") {
+												window.location.href = targetRedir;
+											}
+										}
+									};
+									window.pwOpenSubscribeModal(modalOpts);
 								} else {
-									if (res.data && res.data.selected_node) {
+									if (isAutoStart && res.data && res.data.selected_node) {
 										try {
 											sessionStorage.setItem("kwall_qs_toast", JSON.stringify({
 												node: res.data.selected_node,
@@ -2923,21 +2940,22 @@ end
 											}));
 										} catch (e) {}
 									}
-									var mainChk = document.querySelector('input[type="checkbox"][name$=".enabled"]');
-									if (mainChk) mainChk.checked = true;
-									window.location.href = (res.data && res.data.redirect) ? res.data.redirect : '<%=api.url("settings")%>';
+									if (isAutoStart) {
+										var mainChk = document.querySelector('input[type="checkbox"][name$=".enabled"]');
+										if (mainChk) mainChk.checked = true;
+									}
+									window.location.href = (res.data && res.data.redirect) ? res.data.redirect : (isAutoStart ? '<%=api.url("settings")%>' : '<%=api.url("node_list")%>');
 								}
 							}
 						})
 						.catch(function() {
-							btn.disabled = false;
+							setQsDisabled(false);
 							btn.value = origTxt;
 							if (window.pwToast) window.pwToast("<%:Network Error%>", "err"); else alert("<%:Network Error%>");
 						});
 				}
 				sendChunk();
 			};
-			<% end %>
 
 			window.check_connect = function(type, url) {
 				var s = document.getElementById("_" + type + "_status");

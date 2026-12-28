@@ -872,7 +872,7 @@ local function ensure_default_global_node()
 	return ""
 end
 
-local function select_first_usable_global_node(prefer_groups)
+local function select_first_usable_global_node(prefer_groups, exclude_ids)
 	local cur_nid = uci_get("@global[0]", "node") or ""
 	local cur_sec = (cur_nid ~= "") and uci_get(cur_nid) or nil
 	if cur_sec and (cur_sec.protocol == "_shunt" or cur_sec.protocol == "_urltest") then
@@ -883,10 +883,17 @@ local function select_first_usable_global_node(prefer_groups)
 		end
 		return nil
 	end
-	local best_norm, best_rtt, stats = api.select_optimal_quickstart_node(nil, prefer_groups)
+	local best_norm, best_rtt, stats
+	if type(exclude_ids) == "table" and #exclude_ids > 0 then
+		best_norm, best_rtt, stats = api.select_optimal_quickstart_node(exclude_ids, prefer_groups)
+	end
+	if not best_norm then
+		best_norm, best_rtt, stats = api.select_optimal_quickstart_node(nil, prefer_groups)
+	end
 	if best_norm then
 		if cur_nid ~= best_norm[".name"] then
 			uci_set("@global[0]", "node", best_norm[".name"])
+			uci_set("@global[0]", "flush_set", "1")
 		end
 		api.arm_quickstart_calibration(best_norm[".name"])
 		ensure_normal_dns_mode()
@@ -1086,9 +1093,13 @@ local function quick_setup()
 	end
 
 	local before_count = 0
+	local pre_existing_ids = {}
 	uci_foreach("nodes", function(n)
 		if api.has_valid_node_endpoint(n) then
 			before_count = before_count + 1
+			if n[".name"] then
+				pre_existing_ids[#pre_existing_ids + 1] = n[".name"]
+			end
 		end
 	end)
 	local link_file = "/tmp/kwall_links.conf"
@@ -1108,7 +1119,7 @@ local function quick_setup()
 	end
 	if auto_start then
 		local pref_grps = (grp ~= "default") and { [grp:lower()] = true } or nil
-		local first_norm, best_rtt, qs_stats = select_first_usable_global_node(pref_grps)
+		local first_norm, best_rtt, qs_stats = select_first_usable_global_node(pref_grps, pre_existing_ids)
 		if not first_norm then
 			http_write_json_error({ message = i18n.translate("No valid nodes were parsed from the input. Please check the link format.") })
 			return
@@ -1127,9 +1138,9 @@ local function quick_setup()
 			total_pool = (qs_stats and qs_stats.total) or added_cnt,
 		})
 	else
-		uci_save(true, true)
+		persist_uci_without_procd_reload()
 		local list_url = api.url("node_list") .. (grp ~= "default" and ("?group=" .. api.UrlEncode(grp)) or "")
-		http_write_json_ok({ mode = "links", redirect = list_url })
+		http_write_json_ok({ mode = "links", redirect = list_url, imported_count = after_count - before_count })
 	end
 end
 

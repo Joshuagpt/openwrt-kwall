@@ -179,7 +179,7 @@ button.pw-bare-btn {
 	background-image: none !important;
 	box-shadow: none !important;
 	text-shadow: none !important;
-	min-height: 0 !important;
+	min-height: auto !important;
 	height: auto !important;
 	white-space: normal;
 	font-family: inherit;
@@ -1259,6 +1259,17 @@ html[data-pw-dark="1"] .pw-side-drawer {
 		display: none !important;
 	}
 }
+.pw-gs-head-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 0 0 6px 0;
+	flex-shrink: 0;
+}
+html[data-pw-zeropad="1"] .cbi-section.pw-modal-card > .pw-gs-head-row {
+	padding: 12px var(--pw-sec-pad-x, 16px) 6px;
+}
 .pw-gs-search-wrap {
 	position: relative;
 	display: flex;
@@ -1276,17 +1287,20 @@ html[data-pw-dark="1"] .pw-side-drawer {
 .pw-gs-list {
 	max-height: min(380px, 56vh);
 	overflow-y: auto;
+	overflow-x: hidden;
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
 	padding: 2px 1px;
 }
 .pw-gs-item {
+	flex: 0 0 auto !important;
 	display: flex !important;
 	align-items: center !important;
 	justify-content: space-between !important;
 	gap: 10px !important;
 	width: 100% !important;
+	margin: 0 !important;
 	text-align: left !important;
 	padding: 8px 11px !important;
 	border-radius: 8px !important;
@@ -1295,6 +1309,7 @@ html[data-pw-dark="1"] .pw-side-drawer {
 	color: inherit !important;
 	cursor: pointer !important;
 	box-sizing: border-box !important;
+	line-height: 1.35 !important;
 	transition: background 0.12s ease, border-color 0.12s ease !important;
 }
 .pw-gs-item:hover,
@@ -1310,6 +1325,8 @@ html[data-pw-dark="1"] .pw-side-drawer {
 	font-size: 13px;
 	font-weight: 700;
 	line-height: 1.35;
+	white-space: normal;
+	overflow-wrap: anywhere;
 }
 .pw-gs-desc {
 	font-size: 11.5px;
@@ -1478,10 +1495,12 @@ html[data-pw-dark="1"] .pw-pop-menu {
 	box-shadow: 0 14px 32px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.32);
 }
 .pw-pop-menu-item {
+	flex: 0 0 auto !important;
 	display: flex !important;
 	align-items: center;
 	gap: 8px;
 	width: 100%;
+	margin: 0 !important;
 	padding: 7px 10px !important;
 	border-radius: 7px !important;
 	text-align: left !important;

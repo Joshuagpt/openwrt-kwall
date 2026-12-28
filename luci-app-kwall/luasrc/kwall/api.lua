@@ -7285,9 +7285,12 @@ local DUMMY_DOC_HOSTS = {
 function extract_importable_links_from_messy_text(raw_text)
 	local s = trim(tostring(raw_text or ""))
 	if s == "" then return nil end
-	-- Skip pure JSON or Clash YAML
+	-- Skip pure JSON, Clash YAML (proxies / proxy-providers), or Surge / Surfboard .conf
 	local first_ch = s:sub(1, 1)
-	if first_ch == "{" or first_ch == "[" or s:find("^proxies:%s*[\r\n]") or s:find("\nproxies:%s*[\r\n]") then
+	if first_ch == "{" or first_ch == "["
+		or s:find("^proxies:%s*[\r\n]") or s:find("\nproxies:%s*[\r\n]")
+		or s:find("^proxy%-providers:%s*[\r\n]") or s:find("\nproxy%-providers:%s*[\r\n]")
+		or s:find("^%[Proxy%]%s*[\r\n]") or s:find("\n%[Proxy%]%s*[\r\n]") then
 		return nil
 	end
 	-- Decode common HTML entities when pasted from web pages / Telegram HTML
