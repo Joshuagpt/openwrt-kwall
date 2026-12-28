@@ -1398,19 +1398,31 @@
 		};
 
 		if (targetTabBar) {
-			var prevAuto = false;
-			var lis = targetTabBar.children;
-			for (var i = 0; i < lis.length; i++) {
-				var stAttr = lis[i].getAttribute && (lis[i].getAttribute('style') || '');
-				if (stAttr.replace(/\s+/g, '').indexOf('margin-left:auto') !== -1) {
-					prevAuto = true;
-					break;
+			var parentEl = targetTabBar.parentElement;
+			var isShrinkTrack = parentEl && targetTabBar.offsetWidth > 0 && (targetTabBar.offsetWidth < parentEl.clientWidth - 24);
+			if (isShrinkTrack) {
+				var row = document.createElement('div');
+				row.className = 'pw-tabbar-row';
+				var mb = parseFloat(window.getComputedStyle(targetTabBar).marginBottom) || 0;
+				if (mb > 0) row.style.marginBottom = Math.max(14, Math.round(mb)) + 'px';
+				parentEl.insertBefore(row, targetTabBar);
+				row.appendChild(targetTabBar);
+				row.appendChild(btn);
+			} else {
+				var prevAuto = false;
+				var lis = targetTabBar.children;
+				for (var i = 0; i < lis.length; i++) {
+					var stAttr = lis[i].getAttribute && (lis[i].getAttribute('style') || '');
+					if (stAttr.replace(/\s+/g, '').indexOf('margin-left:auto') !== -1) {
+						prevAuto = true;
+						break;
+					}
 				}
+				var li = document.createElement('li');
+				li.className = 'pw-gsearch-tab-slot' + (prevAuto ? ' has-prev-auto' : '');
+				li.appendChild(btn);
+				targetTabBar.appendChild(li);
 			}
-			var li = document.createElement('li');
-			li.className = 'pw-gsearch-tab-slot' + (prevAuto ? ' has-prev-auto' : '');
-			li.appendChild(btn);
-			targetTabBar.appendChild(li);
 		} else {
 			var bar = document.createElement('div');
 			bar.className = 'pw-gsearch-standalone-bar';

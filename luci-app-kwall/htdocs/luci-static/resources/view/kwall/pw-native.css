@@ -1205,6 +1205,31 @@ html[data-pw-dark="1"] .pw-side-drawer {
  * r49: Global Settings Search (Ctrl+K), Safe Regex Toggle, White-Pad QR Modal
  *      & Expandable Live Connection Detail Row
  * ========================================================================== */
+.pw-tabbar-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px 12px;
+	margin-bottom: 14px;
+}
+.pw-tabbar-row > ul.cbi-tabmenu {
+	margin: 0 !important;
+	flex: 0 1 auto;
+}
+.pw-tabbar-row > .pw-gsearch-trigger {
+	margin-left: auto;
+	min-height: var(--ctl-h, 34px) !important;
+	padding: 0 12px !important;
+	border-radius: var(--r-lg, 10px) !important;
+	background: var(--s1, var(--pw-card-bg, rgba(127, 127, 127, 0.06))) !important;
+	border: 1px solid var(--line, var(--pw-sub-border, rgba(127, 127, 127, 0.28))) !important;
+	box-shadow: var(--v-shadow, none) !important;
+}
+.pw-tabbar-row > .pw-gsearch-trigger:hover {
+	border-color: var(--line-2, color-mix(in srgb, var(--pw-accent, #3b82f6) 52%, transparent)) !important;
+	background: var(--s2, color-mix(in srgb, var(--pw-accent, #3b82f6) 8%, transparent)) !important;
+}
 .pw-gsearch-tab-slot {
 	list-style: none !important;
 	margin-left: auto !important;
