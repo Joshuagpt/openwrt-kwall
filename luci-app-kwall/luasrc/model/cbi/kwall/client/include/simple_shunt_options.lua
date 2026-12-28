@@ -471,6 +471,19 @@ o.cfgvalue = function(self, section)
 	local summary = pcdata(simple_util.summarize_rule(r))
 	local edit_href = s2.extedit:format(section)
 	local badges = ""
+	if tostring(r.muted or "0") == "1" then
+		badges = badges .. string.format(
+			' <button type="button" class="pw-bare-btn pw-pill pw-pill-amber" style="font-size:11px;padding:1px 6px;cursor:pointer;" data-rid="%s" onclick="window.pwToggleShuntRowMute&&window.pwToggleShuntRowMute(this.getAttribute(\'data-rid\'),this,event)" title="%s">🔇 %s</button>',
+			pcdata(section),
+			pcdata(translate("Channel is temporarily muted (skipped during routing). Click to unmute immediately.")),
+			pcdata(translate("Muted")))
+	end
+	if tostring(r.warp_exit or "0") == "1" then
+		badges = badges .. string.format(
+			' <button type="button" class="pw-bare-btn pw-pill pw-pill-green" style="font-size:11px;padding:1px 6px;cursor:pointer;" data-rid="%s" onclick="window.pwToggleShuntRowWarp&&window.pwToggleShuntRowWarp(this.getAttribute(\'data-rid\'),this,event)" title="%s">☁ WARP</button>',
+			pcdata(section),
+			pcdata(translate("Wrapped with Cloudflare WARP Clean Exit. Click to toggle off.")))
+	end
 	if #(simple_util.to_array(r.sources)) > 0 then
 		badges = badges .. string.format(
 			' <span class="pw-pill pw-pill-purple" style="font-size:11px;padding:1px 6px;">%s</span>',

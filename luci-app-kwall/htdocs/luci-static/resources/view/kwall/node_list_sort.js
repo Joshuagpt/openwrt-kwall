@@ -469,6 +469,32 @@
 		return !row || !row.classList.contains('pw-row-hidden');
 	}
 
+	function healthTagsOf(tr, cols) {
+		var id = rowId(tr);
+		var tags = [];
+		var meta = window._pwNodeOverviewMeta || {};
+		var stRec = meta.stalls && meta.stalls[id];
+		if ((stRec && stRec.stalled) || (tr.querySelector && tr.querySelector('.pw-stall-pill'))) {
+			tags.push('⚠ Stalled');
+		} else {
+			var uCell = cols.urltest != null ? cellsOf(tr)[cols.urltest] : null;
+			var ms = uCell ? parseLatency(uCell.textContent) : null;
+			if (ms !== null && ms > 0) tags.push('✓ Healthy');
+		}
+		if ((meta.no_udps && meta.no_udps[id]) || (tr.querySelector && tr.querySelector('.pw-no-udp-pill'))) {
+			tags.push('No-UDP');
+		}
+		var ulRec = meta.unlocks && meta.unlocks[id];
+		if (ulRec && Array.isArray(ulRec.badges)) {
+			if (ulRec.badges.length > 0) tags.push('🎬 Unlocked');
+			for (var i = 0; i < ulRec.badges.length; i++) {
+				var bt = String((ulRec.badges[i] && ulRec.badges[i].text) || '');
+				if (bt.indexOf('Google') >= 0 && ulRec.badges[i].state === 'ok') tags.push('✓ Google No-Captcha');
+			}
+		}
+		return tags;
+	}
+
 	function filterDefs(rows, cols) {
 		return [
 			{
@@ -476,6 +502,14 @@
 				label: T('type'),
 				multi: false,
 				get: function (tr) { return typeOf(tr, cols); }
+			},
+			{
+				key: 'health',
+				label: T('fHealth'),
+				multi: true,
+				minCount: 1,
+				max: 12,
+				get: function (tr) { return healthTagsOf(tr, cols); }
 			},
 			{
 				key: 'word',
