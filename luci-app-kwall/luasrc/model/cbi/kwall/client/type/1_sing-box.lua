@@ -55,8 +55,9 @@ if singbox_tags:find("with_wireguard") then
 		o:value("warp", "Cloudflare WARP")
 	end
 end
-if singbox_tags:find("with_quic") then
-	o:value("hysteria", "Hysteria")
+local is_legacy_hy1 = (s1.val and s1.val["protocol"] == "hysteria")
+if singbox_tags:find("with_quic") and is_legacy_hy1 then
+	o:value("hysteria", "Hysteria (v1 Legacy)")
 end
 o:value("vless", "VLESS")
 if singbox_tags:find("with_quic") then
@@ -211,9 +212,17 @@ if load_normal_options then
 
 o = s:option(Value, "address", translate("Address (Support Domain Name)"),
 	is_sb_extended and translate("Leave blank on Cloudflare WARP / MASQUE to auto-select official endpoint.") or nil)
+o.validate = function(self, value)
+	local v = api.normalize_net_token(value or "", "nospace"):gsub("^%[", ""):gsub("%]$", "")
+	return v
+end
 
 o = s:option(Value, "port", translate("Port"))
-o.datatype = "port"
+o.validate = function(self, value)
+	local v = api.normalize_net_token(value or "", "nospace")
+	if api.datatypes.port(v) then return v end
+	return nil, translate("Invalid port number.")
+end
 
 o = s:option(Value, "uuid", translate("ID"))
 o.password = true
@@ -446,10 +455,12 @@ o:depends({ protocol = "socks" })
 o:depends({ protocol = "shadowsocks" })
 o:depends({ protocol = "naive" })
 
-o = s:option(Value, "alter_id", "Alter ID")
-o.datatype = "uinteger"
-o.default = "0"
-o:depends({ protocol = "vmess" })
+if tonumber((s1.val and s1.val["alter_id"]) or 0) > 0 then
+	o = s:option(Value, "alter_id", "Alter ID (Legacy)")
+	o.datatype = "uinteger"
+	o.default = "0"
+	o:depends({ protocol = "vmess" })
+end
 
 o = s:option(Flag, "global_padding", "global_padding", translate("Protocol parameter. Will waste traffic randomly if enabled."))
 o.default = "0"
@@ -474,7 +485,7 @@ o:value("", translate("Disable"))
 o:value("xtls-rprx-vision")
 o:depends({ protocol = "vless" })
 
-if singbox_tags:find("with_quic") then
+if singbox_tags:find("with_quic") and is_legacy_hy1 then
 	o = s:option(Value, "hysteria_hop", translate("Port hopping range"))
 	o.description = translate("Format as 1000:2000 or 1000-2000 Multiple groups are separated by commas (,).")
 	o:depends({ protocol = "hysteria" })
@@ -744,6 +755,7 @@ o:depends({ protocol = "hysteria2" })
 o:depends({ protocol = "naive" })
 o:depends({ protocol = "masque" })
 if is_sb_extended and singbox_tags:find("with_trusttunnel") then o:depends({ protocol = "trusttunnel" }) end
+o.description = string.format("<a href='javascript:void(0)' onclick='javascript:fetchCertDomain(this)'>%s</a>", "→ " .. translate("Sniff Server Certificate Domain (CN/SAN)"))
 
 o = s:option(Flag, "tls_allowInsecure", translate("allowInsecure"), translate("Whether unsafe connections are allowed. When checked, Certificate validation will be skipped."))
 o.default = "0"
@@ -755,7 +767,8 @@ o:depends({ protocol = "masque" })
 if is_sb_extended and singbox_tags:find("with_trusttunnel") then o:depends({ protocol = "trusttunnel" }) end
 
 o = s:option(Value, "tls_pubkeySHA256", translate("TLS Public Key Fingerprint (SPKI SHA256)"),
-	translate("Pins the server certificate public key SHA-256 hash (Base64 or Hex). Natively supported in Sing-Box 1.14+."))
+	translate("Pins the server certificate public key SHA-256 hash (Base64 or Hex). Natively supported in Sing-Box 1.14+.") .. " " ..
+	string.format("<a href='javascript:void(0)' onclick='javascript:fetchCertSpki(this)'>%s</a>", "→ " .. translate("Fetch Manually")))
 o:depends({ tls = true })
 o:depends({ protocol = "hysteria" })
 o:depends({ protocol = "tuic" })
@@ -1290,6 +1303,14 @@ if true then
 	o1:depends({ chain_proxy = "1", hysteria2_realms = false })
 	o1.template = m:template_path("/cbi/nodes_listvalue")
 	o1.group = {}
+	o1.validate = function(self, value, section)
+		local cp_val = s.fields["chain_proxy"] and s.fields["chain_proxy"]:formvalue(section) or m:get(section, "chain_proxy") or ""
+		if cp_val == "1" then
+			local ok_c, cerr = api.validate_chain_proxy(section, "1", value)
+			if not ok_c then return nil, cerr end
+		end
+		return value
+	end
 
 	o3 = s:option(Value, "outbound_iface", translate("Outbound Interface"))
 	o3:depends({ chain_proxy = "3" })
@@ -1302,6 +1323,14 @@ if true then
 	o2:depends({ chain_proxy = "2", hysteria2_realms = false })
 	o2.template = m:template_path("/cbi/nodes_listvalue")
 	o2.group = {}
+	o2.validate = function(self, value, section)
+		local cp_val = s.fields["chain_proxy"] and s.fields["chain_proxy"]:formvalue(section) or m:get(section, "chain_proxy") or ""
+		if cp_val == "2" then
+			local ok_c, cerr = api.validate_chain_proxy(section, "2", value)
+			if not ok_c then return nil, cerr end
+		end
+		return value
+	end
 
 	for k1, v1 in pairs(node_list) do
 		if k1 ~= "shunt_list" and k1 ~= "iface_list" then

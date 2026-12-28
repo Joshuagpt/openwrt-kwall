@@ -328,3 +328,135 @@ html[data-pw-dark="1"] .pw-lv-ms.is-mid { background: rgba(251, 191, 36, 0.2); c
 	gap: 4px;
 	align-items: center;
 }
+
+/* Order-Preserving Draggable MultiValue Priority Bar */
+.mv-order-wrap {
+	margin-bottom: 8px;
+	padding: 8px 10px;
+	border-radius: 8px;
+	border: 1px solid rgba(127, 127, 127, 0.24);
+	background: rgba(127, 127, 127, 0.05);
+	max-width: 100%;
+	box-sizing: border-box;
+}
+.mv-order-head {
+	font-size: 11.5px;
+	font-weight: 600;
+	opacity: 0.76;
+	margin-bottom: 6px;
+}
+.mv-order-list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 5px 6px;
+	max-height: 118px;
+	overflow-y: auto;
+}
+.mv-order-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 2px 8px;
+	border-radius: 999px;
+	border: 1px solid rgba(59, 130, 246, 0.34);
+	background: rgba(59, 130, 246, 0.08);
+	font-size: 11.5px;
+	line-height: 1.4;
+	cursor: grab;
+	user-select: none;
+	max-width: 240px;
+}
+.mv-order-chip.is-primary {
+	border-color: rgba(16, 185, 129, 0.48);
+	background: rgba(16, 185, 129, 0.12);
+}
+.mv-order-idx {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 16px;
+	height: 16px;
+	padding: 0 4px;
+	border-radius: 999px;
+	background: rgba(59, 130, 246, 0.2);
+	font-size: 10.5px;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+	flex-shrink: 0;
+}
+.mv-order-chip.is-primary .mv-order-idx {
+	background: rgba(16, 185, 129, 0.26);
+	color: #047857;
+}
+html[data-darkmode="true"] .mv-order-chip.is-primary .mv-order-idx,
+html[data-pw-dark="1"] .mv-order-chip.is-primary .mv-order-idx,
+html[data-argon-mode="dark"] .mv-order-chip.is-primary .mv-order-idx {
+	color: #6ee7b7;
+}
+.mv-order-txt {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.mv-order-rm {
+	cursor: pointer;
+	opacity: 0.65;
+	font-weight: 700;
+	padding: 0 2px;
+	font-style: normal;
+}
+.mv-order-rm:hover {
+	opacity: 1;
+	color: #dc2626;
+}
+
+/* Starred Favorites, Recently Used Virtual Groups & Inline Star Toggle */
+.cbi-listvalue-panel li[data-key] .lv-item-main {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+}
+.pw-np-star-btn {
+	appearance: none;
+	-webkit-appearance: none;
+	border: none !important;
+	background: transparent !important;
+	box-shadow: none !important;
+	padding: 2px !important;
+	margin: 0 !important;
+	width: 20px;
+	height: 20px;
+	border-radius: 4px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	cursor: pointer;
+	color: inherit;
+	opacity: 0.32;
+	flex-shrink: 0;
+	transition: opacity 0.14s ease, transform 0.14s ease, color 0.14s ease;
+}
+.pw-np-star-btn:hover {
+	opacity: 0.88;
+	transform: scale(1.1);
+}
+.pw-np-star-btn.is-fav {
+	opacity: 1;
+	color: #f59e0b !important;
+}
+html[data-darkmode="true"] .pw-np-star-btn.is-fav,
+html[data-pw-dark="1"] .pw-np-star-btn.is-fav {
+	color: #fbbf24 !important;
+}
+.cbi-listvalue-panel li[data-key].is-selected .pw-np-star-btn.is-fav {
+	color: #fde047 !important;
+}
+.lv-group.is-virtual-fav > .lv-group-title {
+	border-left: 3px solid #f59e0b;
+}
+.lv-group.is-virtual-recent > .lv-group-title {
+	border-left: 3px solid #3b82f6;
+}

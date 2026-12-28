@@ -52,6 +52,12 @@ o.default = "optimal"
 o:value("optimal", translate("Latency Optimal + Auto Failover (Recommended)"))
 o:value("failover", translate("Primary-Backup Failover (Primary Node First)"))
 
+o = add_opt(Flag, "failover_fav_first", translate("Prefer Starred Favorite Nodes"),
+	translate("Prioritize ★ starred nodes during latency optimal switching and failover recovery; automatically falls back to the full candidate pool if all starred nodes become unreachable."))
+o.default = "0"
+o.rmempty = false
+o:depends("failover_enable", true)
+
 o = add_opt(ListValue, "failover_mode", translate("Candidate Node Scope"),
 	translate("Define which proxy nodes participate in optimal probing and failover takeover."))
 o:depends("failover_enable", true)
@@ -187,15 +193,18 @@ o.datatype = "min(10)"
 o.default = "30"
 o.placeholder = "30"
 o:depends({ failover_enable = true, failover_custom_probe = true })
+api.preserve_when_hidden(o, "failover_custom_probe", true)
 
 o = add_opt(Value, "failover_connect_timeout", translate("Timeout seconds"), translate("Units:seconds"))
 o.datatype = "range(2,10)"
 o.default = "3"
 o.placeholder = "3"
 o:depends({ failover_enable = true, failover_custom_probe = true })
+api.preserve_when_hidden(o, "failover_custom_probe", true)
 
 o = add_opt(Value, "failover_retry_num", translate("Timeout retry num"))
 o.datatype = "range(1,5)"
 o.default = "1"
 o.placeholder = "1"
 o:depends({ failover_enable = true, failover_custom_probe = true })
+api.preserve_when_hidden(o, "failover_custom_probe", true)
