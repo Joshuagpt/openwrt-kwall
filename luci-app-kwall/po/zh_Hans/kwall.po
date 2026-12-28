@@ -6469,6 +6469,15 @@ msgstr "检测到你配置了自定义私有 DNS（如 NextDNS / AdGuard 私有�
 msgid "Optimal DNS combination applied!"
 msgstr "最优 DNS 组合已应用！"
 
+msgid "Apply Selected Combination"
+msgstr "应用所选组合"
+
+msgid "Selected Combination"
+msgstr "已选组合"
+
+msgid "Click any reachable DNS above to switch selection"
+msgstr "点击上方任意可用胶囊可自由切换组合"
+
 msgid "Live throughput, active connections & core memory (click to inspect connections)"
 msgstr "实时吞吐速率、活跃代理连接数与核心内存占用（点击查看实时连接明细）"
 
@@ -7798,38 +7807,38 @@ msgstr "已修复悬空节点引用数"
 msgid "Protocol or subscription disables UDP relay (udp-relay=false / HTTP-only); configure fallback in Forwarding Settings"
 msgstr "该节点协议或订阅显式禁用了 UDP 转发（纯 HTTP 或 udp-relay=false）；可在「透明转发」中配置无 UDP 兜底行为"
 
-msgid "External Custom Rule-Set Cache Manager"
-msgstr "自定义外部规则集缓存管家"
+msgid "Remote Rule-Set Cache"
+msgstr "远程规则集本地缓存"
 
 msgid "Refresh Status"
 msgstr "刷新状态"
 
 msgid "Checking custom external rule-set caches..."
-msgstr "正在检查自定义外部规则集缓存状态..."
+msgstr "正在检查远程规则集缓存..."
 
 msgid "Failed to inspect external rule-set caches."
-msgstr "读取外部规则集缓存状态失败。"
+msgstr "读取远程规则集缓存失败。"
 
 msgid "Clean Orphan Caches"
-msgstr "清理未引用孤儿缓存"
+msgstr "清理未使用的旧缓存"
 
 msgid "No external custom rule-set URLs referenced in Simple Shunt rules. Built-in SRS rule-sets are verified automatically."
-msgstr "当前分流规则未引用自定义外部规则集 URL（内置 SRS 规则集均已自动校验）。"
+msgstr "当前分流规则未填写远程规则集地址（内置规则集会自动校验，无需管理）。"
 
 msgid "Corrupt / Unverified"
-msgstr "损坏或未通过魔数校验"
+msgstr "文件损坏"
 
 msgid "Not Cached"
 msgstr "尚未缓存"
 
 msgid "External rule-set verified & updated"
-msgstr "外部规则集已通过魔数/结构校验并更新"
+msgstr "远程规则集已更新"
 
 msgid "Upstream rule-set invalid or unreachable; previous valid cache kept safe."
-msgstr "上游规则集不可达或内容无效，已安全保留上一份有效离线缓存。"
+msgstr "远程规则集下载失败或格式无效，已保留上一份有效缓存。"
 
 msgid "Cleaned unreferenced rule-set caches"
-msgstr "已清理未引用的孤儿规则集缓存"
+msgstr "已清理未使用的旧缓存"
 
 msgid "2-Stage Funnel Check: Batch RealPing first, then 32KB silent stall check on top fastest survivors"
 msgstr "两阶段漏斗联检：先批量测量真延迟，再对最快存活节点执行 32KB 假通断流检测"

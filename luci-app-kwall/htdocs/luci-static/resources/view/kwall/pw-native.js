@@ -1372,7 +1372,7 @@
 		return p.indexOf('/services/kwall') !== -1;
 	}
 
-	function pwMountGlobalSearchTrigger() {
+	function pwMountGlobalSearchTrigger(allowFallback) {
 		if (!document.body || !isKwallPageContext()) return;
 		if (document.getElementById('pw_gsearch_open_btn')) return;
 
@@ -1381,9 +1381,13 @@
 
 		var targetTabBar = document.getElementById('pw_shunt_flat_tabs')
 			|| document.getElementById('pw_log_tabs')
+			|| document.getElementById('pw_nodemgr_tabs')
 			|| root.querySelector('ul.cbi-tabmenu');
 		if (targetTabBar && window.getComputedStyle(targetTabBar).display === 'none') {
 			targetTabBar = null;
+		}
+		if (!targetTabBar && !allowFallback && root.querySelector('[data-tab-title], .cbi-tabcontainer[data-tab]')) {
+			return;
 		}
 
 		var btn = document.createElement('button');
@@ -1399,15 +1403,34 @@
 
 		if (targetTabBar) {
 			var parentEl = targetTabBar.parentElement;
+			var tabCs = window.getComputedStyle(targetTabBar);
+			var tabBg = (tabCs && tabCs.backgroundColor) || '';
+			var hasSegmentedTrackBg = tabBg !== '' && tabBg !== 'transparent' && tabBg !== 'rgba(0, 0, 0, 0)';
 			var isShrinkTrack = parentEl && targetTabBar.offsetWidth > 0 && (targetTabBar.offsetWidth < parentEl.clientWidth - 24);
-			if (isShrinkTrack) {
-				var row = document.createElement('div');
-				row.className = 'pw-tabbar-row';
-				var mb = parseFloat(window.getComputedStyle(targetTabBar).marginBottom) || 0;
-				if (mb > 0) row.style.marginBottom = Math.max(14, Math.round(mb)) + 'px';
-				parentEl.insertBefore(row, targetTabBar);
-				row.appendChild(targetTabBar);
-				row.appendChild(btn);
+			var isCustomKwallTabs = (targetTabBar.id === 'pw_shunt_flat_tabs' || targetTabBar.id === 'pw_log_tabs' || targetTabBar.id === 'pw_nodemgr_tabs');
+			var nextSib = targetTabBar.nextElementSibling;
+			var isNativeTabGroup = !isCustomKwallTabs && !!(
+				(nextSib && (
+					nextSib.hasAttribute('data-initialized') ||
+					nextSib.classList.contains('cbi-tabcontainer') ||
+					nextSib.classList.contains('cbi-section-node-tabbed')
+				)) ||
+				(targetTabBar.querySelector && targetTabBar.querySelector('li[id^="tab."]'))
+			);
+
+			if (isShrinkTrack || hasSegmentedTrackBg) {
+				if (isNativeTabGroup && parentEl) {
+					btn.classList.add('pw-gsearch-float-right');
+					parentEl.insertBefore(btn, targetTabBar);
+				} else if (parentEl) {
+					var row = document.createElement('div');
+					row.className = 'pw-tabbar-row';
+					var mb = parseFloat(tabCs.marginBottom) || 0;
+					if (mb > 0) row.style.marginBottom = Math.max(14, Math.round(mb)) + 'px';
+					parentEl.insertBefore(row, targetTabBar);
+					row.appendChild(targetTabBar);
+					row.appendChild(btn);
+				}
 			} else {
 				var prevAuto = false;
 				var lis = targetTabBar.children;
@@ -1460,12 +1483,13 @@
 	});
 
 	function pwBootGlobalSearch() {
-		pwMountGlobalSearchTrigger();
+		pwMountGlobalSearchTrigger(false);
+		setTimeout(function () { pwMountGlobalSearchTrigger(true); }, 450);
 		pwCheckPendingDeepLink();
 	}
 
 	document.addEventListener('luci-loaded', function () {
-		setTimeout(pwMountGlobalSearchTrigger, 30);
+		setTimeout(function () { pwMountGlobalSearchTrigger(true); }, 30);
 	});
 	if (document.readyState === 'loading') {
 		document.addEventListener('DOMContentLoaded', function () {

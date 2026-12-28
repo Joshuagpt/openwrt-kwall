@@ -3741,6 +3741,15 @@ function migrate_legacy_configs(custom_uci, custom_cfg_name, custom_srv_cfg_name
 		end
 	end)
 
+	-- 3b. Global forwarding legacy default COMMON_TCP_PORTS (split mail ports 465,587,993,995 out of Common Use)
+	cur:foreach(cfg, "global_forwarding", function(gf)
+		local sid = gf[".name"]
+		if sid and gf.tcp_redir_ports == "22,25,53,80,143,443,465,587,853,873,993,995,5222,8080,8443,9418" then
+			cur:set(cfg, sid, "tcp_redir_ports", "22,25,53,80,143,443,853,873,5222,8080,8443,9418")
+			client_changed = true
+		end
+	end)
+
 	-- 4. Per-Socks legacy enable_autoswitch -> native Sing-Box _urltest fallback group
 	local socks_obsolete_keys = {
 		"enable_autoswitch", "autoswitch_backup_node", "backup_node_add_mode",

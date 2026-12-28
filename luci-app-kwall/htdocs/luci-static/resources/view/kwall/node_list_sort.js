@@ -317,8 +317,10 @@
 		var i;
 		for (i = 0; i < arrows.length; i++)
 			arrows[i].textContent = '';
-		for (i = 0; i < subs.length; i++)
+		for (i = 0; i < subs.length; i++) {
 			subs[i].classList.remove('pw-sort-active');
+			subs[i].removeAttribute('data-pw-dir');
+		}
 		for (i = 0; i < headers.length; i++) {
 			if (headers[i] !== th) {
 				delete headers[i].dataset.pwDir;
@@ -328,8 +330,10 @@
 		var arrow = th.querySelector('.pw-sort-arrow');
 		if (arrow && key !== 'orig' && !sub)
 			arrow.textContent = dir === 'desc' ? '\u25BC' : '\u25B2';
-		if (sub && key !== 'orig')
+		if (sub && key !== 'orig') {
 			sub.classList.add('pw-sort-active');
+			sub.setAttribute('data-pw-dir', dir);
+		}
 	}
 
 	function applyOrder(table, info, rows) {

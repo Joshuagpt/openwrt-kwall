@@ -78,10 +78,6 @@ o = s:option(Flag, "enabled", translate("Enable"))
 o.default = "1"
 o.rmempty = false
 
-o = s:option(Flag, "muted", translate("Temporarily Mute Channel (Keep Config Intact)"),
-	translate("Skip compiling this channel during troubleshooting without losing its selected outbound or custom rules."))
-o.default = "0"
-
 if api.is_singbox_extended() and (api.get_singbox_tags() or ""):find("with_wireguard", 1, true) then
 	o = s:option(Flag, "warp_exit", translate("Wrap with Cloudflare WARP Clean Exit"),
 		translate("Tunnel this channel's traffic through a zero-config free Cloudflare WARP exit inside your selected proxy node to prevent Google CN-redirect ('送中'), Captchas, and ChatGPT datacenter IP blocks."))

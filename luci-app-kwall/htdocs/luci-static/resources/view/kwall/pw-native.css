@@ -1217,8 +1217,8 @@ html[data-pw-dark="1"] .pw-side-drawer {
 	margin: 0 !important;
 	flex: 0 1 auto;
 }
-.pw-tabbar-row > .pw-gsearch-trigger {
-	margin-left: auto;
+.pw-tabbar-row > .pw-gsearch-trigger,
+.pw-gsearch-trigger.pw-gsearch-float-right {
 	min-height: var(--ctl-h, 34px) !important;
 	padding: 0 12px !important;
 	border-radius: var(--r-lg, 10px) !important;
@@ -1226,7 +1226,30 @@ html[data-pw-dark="1"] .pw-side-drawer {
 	border: 1px solid var(--line, var(--pw-sub-border, rgba(127, 127, 127, 0.28))) !important;
 	box-shadow: var(--v-shadow, none) !important;
 }
-.pw-tabbar-row > .pw-gsearch-trigger:hover {
+.pw-tabbar-row > .pw-gsearch-trigger {
+	margin-left: auto;
+}
+.pw-gsearch-trigger.pw-gsearch-float-right {
+	float: right;
+	margin: 0 0 8px 12px;
+	position: relative;
+	z-index: 2;
+}
+.pw-gsearch-float-right ~ [data-initialized],
+.pw-gsearch-float-right ~ .cbi-tabcontainer,
+.pw-gsearch-float-right ~ .cbi-section-node-tabbed {
+	clear: both;
+}
+@media screen and (max-width: 640px) {
+	.pw-gsearch-trigger.pw-gsearch-float-right {
+		float: none;
+		display: flex !important;
+		width: fit-content;
+		margin: 0 0 8px auto;
+	}
+}
+.pw-tabbar-row > .pw-gsearch-trigger:hover,
+.pw-gsearch-trigger.pw-gsearch-float-right:hover {
 	border-color: var(--line-2, color-mix(in srgb, var(--pw-accent, #3b82f6) 52%, transparent)) !important;
 	background: var(--s2, color-mix(in srgb, var(--pw-accent, #3b82f6) 8%, transparent)) !important;
 }

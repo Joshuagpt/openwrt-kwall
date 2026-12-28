@@ -250,9 +250,6 @@ html[data-pw-dark="1"] .pw-drawer-panel {
 				<label style="display:inline-flex;align-items:center;gap:5px;margin:0;cursor:pointer;" title="<%:Match traffic NOT hitting the conditions above (Sing-Box only).%>">
 					<input id="pw_dr_invert" type="checkbox" /> <span><%:Invert%></span>
 				</label>
-				<label style="display:inline-flex;align-items:center;gap:5px;margin:0;cursor:pointer;" title="<%:Temporarily skip this channel without losing its target node or rule sets%>">
-					<input id="pw_dr_muted" type="checkbox" /> <span>🔇 <%:Temporarily Mute%></span>
-				</label>
 				<label style="display:inline-flex;align-items:center;gap:5px;margin:0;cursor:pointer;" title="<%:Wrap this channel outbound in a zero-config Cloudflare WARP landing tunnel (requires Sing-Box Extended)%>">
 					<input id="pw_dr_warp_exit" type="checkbox" /> <span style="color:#16a34a;font-weight:600;">☁ <%:WARP Clean Exit%></span>
 				</label>
@@ -582,7 +579,6 @@ html[data-pw-dark="1"] .pw-drawer-panel {
 				document.getElementById("pw_dr_enabled").checked = (r.enabled !== "0");
 				document.getElementById("pw_dr_fakedns").checked = (r.fakedns === "1");
 				document.getElementById("pw_dr_invert").checked = (r.invert === "1");
-				var mChk = document.getElementById("pw_dr_muted"); if (mChk) mChk.checked = (r.muted === "1");
 				var wChk = document.getElementById("pw_dr_warp_exit"); if (wChk) wChk.checked = (r.warp_exit === "1");
 				var cHint = document.getElementById("pw_dr_clean_hint"); if (cHint) cHint.style.display = "none";
 				document.getElementById("pw_dr_auto_kw").value = r.auto_keyword || "";
@@ -670,22 +666,6 @@ html[data-pw-dark="1"] .pw-drawer-panel {
 			}
 		};
 
-		window.pwToggleShuntRowMute = function(rid, btn, ev) {
-			if (ev) { ev.preventDefault(); ev.stopPropagation(); }
-			if (!rid) return;
-			var fd = new FormData();
-			fd.append("id", rid);
-			fetch("<%=api.url('toggle_shunt_mute')%>", { method: "POST", body: fd })
-				.then(function(r) { return r.json(); })
-				.then(function(res) {
-					if (res && res.ok) {
-						if (!res.muted && btn && btn.parentNode) btn.parentNode.removeChild(btn);
-						var m = res.muted ? "<%:Channel temporarily muted%>" : "<%:Channel unmuted & restored%>";
-						if (window.pwToast) window.pwToast(window.pwFormatReloadTierMsg ? window.pwFormatReloadTierMsg(res.reload_tier || "core", m) : m, "ok");
-					}
-				});
-		};
-
 		window.pwToggleShuntRowWarp = function(rid, btn, ev) {
 			if (ev) { ev.preventDefault(); ev.stopPropagation(); }
 			if (!rid) return;
@@ -711,7 +691,6 @@ html[data-pw-dark="1"] .pw-drawer-panel {
 				enabled: document.getElementById("pw_dr_enabled").checked ? "1" : "0",
 				fakedns: document.getElementById("pw_dr_fakedns").checked ? "1" : "0",
 				invert: document.getElementById("pw_dr_invert").checked ? "1" : "0",
-				muted: document.getElementById("pw_dr_muted")?.checked ? "1" : "0",
 				warp_exit: document.getElementById("pw_dr_warp_exit")?.checked ? "1" : "0",
 				place_top: document.getElementById("pw_dr_place_top").checked,
 				rule_sets: Array.from(drSelectedRs),

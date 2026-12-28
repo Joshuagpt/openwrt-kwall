@@ -1539,7 +1539,7 @@ function check_kernel_bypass_safety(shunt_node)
 	local inner_fakedns = (shunt_node.fakedns == "1")
 	local conflict_rule = nil
 	api.uci_foreach_c("simple_shunt_rule", function(r)
-		if conflict_rule or r.enabled == "0" or r.muted == "1" then return end
+		if conflict_rule or r.enabled == "0" then return end
 		local target = r.node or ""
 		if target == "" or target == "_direct" then return end
 		if r.protocol and r.protocol ~= "" then
@@ -2703,7 +2703,7 @@ function build_singbox_simple(ctx)
 		push_live_shared(raw_default_tag)
 		local seed_nodes = { default_node_id }
 		api.uci_foreach_c("simple_shunt_rule", function(r)
-			if r.enabled ~= "0" and r.muted ~= "1" and r.node and r.node ~= "" and not r.node:find("^_") then
+			if r.enabled ~= "0" and r.node and r.node ~= "" and not r.node:find("^_") then
 				seed_nodes[#seed_nodes + 1] = r.node
 			end
 		end)
@@ -2987,7 +2987,7 @@ function build_singbox_simple(ctx)
 	end
 
 	api.uci_foreach_c("simple_shunt_rule", function(r)
-		if r.enabled == "0" or r.muted == "1" then return end
+		if r.enabled == "0" then return end
 		if not r.node or r.node == "" then return end
 
 		local row_label = r.remarks or r[".name"]

@@ -321,13 +321,12 @@ local function live_switch_data()
 	uci_foreach("simple_shunt_rule", function(r)
 		if r.enabled ~= "0" then
 			local rid = r[".name"]
-			local sel_p = (r.muted ~= "1") and proxies_map and proxies_map["kwl-rule-" .. rid] or nil
+			local sel_p = proxies_map and proxies_map["kwl-rule-" .. rid] or nil
 			rules[#rules + 1] = {
 				id = rid,
 				remarks = r.remarks or rid,
 				node = r.node or "_default",
 				auto_keyword = r.auto_keyword or "",
-				muted = (r.muted == "1"),
 				warp_exit = (r.warp_exit == "1"),
 				summary = simple_util.summarize_rule(r),
 				hot_ready = (sel_p ~= nil),
@@ -1427,7 +1426,6 @@ local function shunt_rule_detail()
 				auto_keyword = "",
 				fakedns = "0",
 				invert = "0",
-				muted = "0",
 				warp_exit = "0",
 				rule_sets = {},
 				rule_set_urls = {},
@@ -1461,7 +1459,6 @@ local function shunt_rule_detail()
 			auto_keyword = r.auto_keyword or "",
 			fakedns = (r.fakedns == "1") and "1" or "0",
 			invert = (r.invert == "1") and "1" or "0",
-			muted = (r.muted == "1") and "1" or "0",
 			warp_exit = (r.warp_exit == "1") and "1" or "0",
 			rule_sets = simple_util.to_array(r.rule_sets),
 			rule_set_urls = simple_util.to_array(r.rule_set_urls),
@@ -1612,15 +1609,7 @@ local function shunt_rule_save()
 	end
 	if tostring(payload.fakedns) == "1" then uci_set(rid, "fakedns", "1") else uci_del(rid, "fakedns") end
 	if tostring(payload.invert) == "1" then uci_set(rid, "invert", "1") else uci_del(rid, "invert") end
-	if payload.muted ~= nil then
-		if tostring(payload.muted) == "1" or payload.muted == true then uci_set(rid, "muted", "1") else uci_del(rid, "muted") end
-	end
-	if payload.warp_exit ~= nil then
-		if tostring(payload.warp_exit) == "1" or payload.warp_exit == true then uci_set(rid, "warp_exit", "1") else uci_del(rid, "warp_exit") end
-	end
-	if payload.muted ~= nil then
-		if tostring(payload.muted) == "1" or payload.muted == true then uci_set(rid, "muted", "1") else uci_del(rid, "muted") end
-	end
+	uci_del(rid, "muted")
 	if payload.warp_exit ~= nil then
 		if tostring(payload.warp_exit) == "1" or payload.warp_exit == true then uci_set(rid, "warp_exit", "1") else uci_del(rid, "warp_exit") end
 	end
@@ -2222,7 +2211,7 @@ local function shunt_dryrun()
 	local indexed_rules = {}
 	local r_seq = 0
 	uci_foreach("simple_shunt_rule", function(r)
-		if r.enabled == "0" or r.muted == "1" or not r.node or r.node == "" then return end
+		if r.enabled == "0" or not r.node or r.node == "" then return end
 		r_seq = r_seq + 1
 		local r_srcs = simple_util.to_array(r.sources)
 		indexed_rules[#indexed_rules + 1] = { r = r, pos = r_seq, r_srcs = r_srcs, has_src = (#r_srcs > 0) }
@@ -2832,32 +2821,6 @@ local function set_bypass_gw_compat()
 	})
 end
 
-local function toggle_shunt_mute()
-	local rid = api.trim(http.formvalue("id") or "")
-	local rsec = (rid ~= "" and rid:match("^[%w_%-]+$")) and uci_get(rid) or nil
-	if not rsec or rsec[".type"] ~= "simple_shunt_rule" then
-		http_write_json({ ok = false, message = i18n.translate("Shunt rule not found.") })
-		return
-	end
-	local req_mute = http.formvalue("mute")
-	local next_mute = (req_mute ~= nil) and (req_mute == "1") or (rsec.muted ~= "1")
-	if next_mute then
-		uci_set(rid, "muted", "1")
-	else
-		uci:delete(c_config, rid, "muted")
-	end
-	local uci_cnt = persist_uci_without_procd_reload()
-	local need_reload = (uci_get("@global[0]", "enabled") == "1")
-	if need_reload then trigger_background_service_reload() end
-	http_write_json({
-		ok = true,
-		id = rid,
-		muted = next_mute,
-		reload_tier = need_reload and "core" or "saved",
-		uci_changes_count = uci_cnt,
-	})
-end
-
 local function toggle_warp_clean_exit()
 	if not api.is_singbox_extended() or not (api.get_singbox_tags() or ""):find("with_wireguard", 1, true) then
 		http_write_json({ ok = false, message = i18n.translate("Requires Sing-Box Extended with WireGuard/WARP support.") })
@@ -2894,7 +2857,6 @@ end
 
 M.add_overlay_direct = add_overlay_direct
 M.set_bypass_gw_compat = set_bypass_gw_compat
-M.toggle_shunt_mute = toggle_shunt_mute
 M.toggle_warp_clean_exit = toggle_warp_clean_exit
 
 return M

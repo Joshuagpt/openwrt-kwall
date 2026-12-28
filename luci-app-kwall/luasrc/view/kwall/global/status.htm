@@ -1343,6 +1343,7 @@ end
 			var lazyStartingDeadline = 0;
 			var svcStarting = false;
 			var lastSvcSig = null;
+			var lastAutoProbeTs = 0;
 			var activeSubAlertSigs = [];
 			function readSubAlertSnoozeMap() {
 				try {
@@ -2564,6 +2565,7 @@ end
 			}
 
 			function scheduleLazyProbes(delayMs) {
+				lastAutoProbeTs = Date.now();
 				if (lazyProbeTimer) {
 					clearTimeout(lazyProbeTimer);
 					lazyProbeTimer = null;
@@ -2579,6 +2581,7 @@ end
 						scheduleLazyProbes(700);
 						return;
 					}
+					lastAutoProbeTs = Date.now();
 					runIdle(function() {
 						runProbesStaggered(160);
 					});
@@ -2695,15 +2698,19 @@ end
 					|| (globalOn && inReloadGrace && (!tcpOn || !dnsOn || !pidConfirmed));
 				var wasStarting = svcStarting;
 				svcStarting = starting;
+				var justFinishedStarting = false;
 				if (starting && lazyStartingDeadline === 0) {
 					lazyStartingDeadline = Date.now() + 4500;
 				} else if (!starting) {
 					lazyStartingDeadline = 0;
 					if (wasStarting) {
+						justFinishedStarting = true;
 						ipDeferredOnStarting = false;
 						lazyDeferredOnStarting = false;
 						scheduleIpRefresh(220, true);
-						scheduleLazyProbes(320);
+						if (data.service_running) {
+							scheduleLazyProbes(320);
+						}
 					}
 				}
 
@@ -2770,14 +2777,20 @@ end
 					restartBtn.style.display = globalOn ? "" : "none";
 				}
 
-				var sig = (data.service_running ? "1" : "0") + "|" + (data.node_label || "") + "|" + (data.mode_badge || "") + "|" + (data.is_returnhome ? "rh" : "ob");
-				if (lastSvcSig === null) {
+				var stableNodeId = (typeof data.effective_node_id === "string")
+					? data.effective_node_id
+					: String(data.node_label || "").replace(/\s*\(\d+\s*ms\)\s*$/i, "");
+				var stableModeKey = data.active_mode_key || data.mode_badge || "";
+				var sig = (data.service_running ? "1" : "0") + "|" + stableNodeId + "|" + stableModeKey + "|" + (data.is_returnhome ? "rh" : "ob");
+				if (lastSvcSig === null || justFinishedStarting) {
 					lastSvcSig = sig;
 				} else if (sig !== lastSvcSig) {
 					lastSvcSig = sig;
-					scheduleIpRefresh(1200);
-					if (!starting) {
-						scheduleLazyProbes(1400);
+					if (!starting && (Date.now() - lastAutoProbeTs > 5000)) {
+						scheduleIpRefresh(1200);
+						if (data.service_running) {
+							scheduleLazyProbes(1400);
+						}
 					}
 					var lsBox = document.getElementById("_pw_liveswitch_box");
 					if (lsBox && lsBox.style.display !== "none") {
@@ -2973,8 +2986,10 @@ end
 						setDaemonBadge("status_udp", "UDP", false, window._pwGlobalEnabled, window._pwGlobalEnabled);
 						setDaemonBadge("status_dns", "DNS", false, window._pwGlobalEnabled, window._pwGlobalEnabled);
 						if (window.pwToast) window.pwToast(window._pwGlobalEnabled ? "<%:KWall starting in background…%>" : "<%:KWall paused.%>", "ok");
-						scheduleIpRefresh(2200);
-						scheduleLazyProbes(2500);
+						if (!window._pwGlobalEnabled) {
+							clearLazyProbeTimers();
+							scheduleIpRefresh(2200);
+						}
 					} else {
 						window._pwReloadGraceUntil = 0;
 						btn.value = window._pwGlobalEnabled ? "<%:Pause Service%>" : "<%:Start Now%>";

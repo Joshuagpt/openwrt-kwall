@@ -1118,6 +1118,7 @@ local function index_status()
 	if run_node == "socks_failover" or (e.failover_active and api.get_cache_var("FAILOVER_TARGET") == "global") then
 		e.is_failover = true
 		local fo_act = api.get_cache_var("socks_failover") or api.get_cache_var("FAILOVER_MAIN_NODE")
+		e.effective_node_id = "fo:" .. tostring(fo_act or "")
 		local rtt_suffix = e.failover_rtt and (" (" .. e.failover_rtt .. "ms)") or ""
 		e.node_label = i18n.translate("Smart Optimal") .. " → " .. (get_node_short_remark(fo_act) or fo_act or "") .. rtt_suffix
 	elseif run_node ~= "" then
@@ -1133,6 +1134,7 @@ local function index_status()
 			if not eff_def or eff_def == "" then
 				eff_def = require("luci.kwall.util_simple_shunt").get_effective_default_node(nsec)
 			end
+			e.effective_node_id = "shunt:" .. tostring(run_node) .. ":" .. tostring(eff_def or "")
 			local sub_label = ""
 			if eff_def == "_direct" then
 				sub_label = i18n.translate("Direct Connection")
@@ -1143,8 +1145,13 @@ local function index_status()
 			end
 			e.node_label = s_title .. (sub_label ~= "" and (" → " .. sub_label) or "")
 		elseif nsec then
+			e.effective_node_id = tostring(run_node)
 			e.node_label = get_node_short_remark(run_node) or run_node
+		else
+			e.effective_node_id = tostring(run_node)
 		end
+	else
+		e.effective_node_id = ""
 	end
 
 	local is_rh = api.is_returnhome_mode()
@@ -2099,8 +2106,166 @@ end
 
 
 local function compound_node_check()
-	local raw_ids = api.trim(http.formvalue("ids") or "")
 	local stage = api.trim(http.formvalue("stage") or "stall")
+	if stage == "shunt_plan" then
+		local simple_util = require "luci.kwall.util_simple_shunt"
+		local shunt_id = api.trim(http.formvalue("shunt_id") or "")
+		if shunt_id == "" or not shunt_id:match("^[%w_%-]+$") then
+			shunt_id = (uci_get("simpleshunt") and "simpleshunt") or simple_util.ensure_singleton_shunt() or "simpleshunt"
+		end
+		local ov = jsonParse(http.formvalue("overrides") or "")
+		if type(ov) ~= "table" then ov = {} end
+		local ov_rules = type(ov.rules) == "table" and ov.rules or {}
+
+		local probe_ids = {}
+		local probe_seen = {}
+		local nodes_meta = {}
+
+		local function reg_probe_node(nid)
+			nid = api.trim(tostring(nid or ""))
+			if nid == "" or nid:sub(1, 1) == "_" then return false end
+			local nsec = uci_get(nid)
+			if type(nsec) ~= "table" then return false end
+			local proto = tostring(nsec.protocol or "")
+			if proto == "_shunt" then return false end
+			if not probe_seen[nid] then
+				probe_seen[nid] = true
+				probe_ids[#probe_ids + 1] = nid
+				nodes_meta[nid] = {
+					remark = get_node_short_remark(nid) or nsec.remarks or nid,
+					is_normal = (proto:sub(1, 1) ~= "_"),
+				}
+			end
+			return true
+		end
+
+		local function expand_target(tid, fb_list, auto_kw)
+			tid = api.trim(tostring(tid or ""))
+			if tid == "" then
+				return { kind = "closed", target = "", target_label = i18n.translate("Close (Not use)"), node_ids = {} }
+			elseif tid == "_direct" then
+				return { kind = "direct", target = "_direct", target_label = i18n.translate("Direct Connection"), node_ids = {} }
+			elseif tid == "_blackhole" then
+				return { kind = "block", target = "_blackhole", target_label = i18n.translate("Blackhole (Block)"), node_ids = {} }
+			end
+
+			local ids = {}
+			local seen = {}
+			local function add_id(x)
+				x = api.trim(tostring(x or ""))
+				if x == "" or seen[x] then return end
+				local xsec = uci_get(x)
+				if type(xsec) ~= "table" then return end
+				local xproto = tostring(xsec.protocol or "")
+				if xproto == "_urltest" or xproto == "_balancing" then
+					local members = simple_util.to_array(xsec.urltest_node)
+					if #members == 0 then members = simple_util.to_array(xsec.balancing_node) end
+					for i = 1, math.min(#members, 6) do
+						local mid = api.trim(tostring(members[i] or ""))
+						if mid ~= "" and not seen[mid] and reg_probe_node(mid) then
+							seen[mid] = true
+							ids[#ids + 1] = mid
+						end
+					end
+				elseif xproto ~= "_shunt" then
+					if reg_probe_node(x) then
+						seen[x] = true
+						ids[#ids + 1] = x
+					end
+				end
+			end
+
+			if api.is_dynamic_shunt_target(tid) then
+				local tlbl = (tid == "_ai_sticky") and i18n.translate("AI Anti-Ban Sticky") or tid
+				for _, dt in ipairs(api.DYNAMIC_SHUNT_TARGETS or {}) do
+					if dt.key == tid then
+						tlbl = i18n.translate(dt.label)
+						break
+					end
+				end
+				local cands = api.get_dynamic_shunt_candidates(tid, auto_kw, 6) or {}
+				for _, c in ipairs(cands) do
+					local cid = (type(c) == "string" and c) or (type(c) == "table" and (c.id or c[".name"])) or nil
+					if cid then add_id(cid) end
+				end
+				return {
+					kind = "pool",
+					target = tid,
+					target_label = tlbl,
+					node_ids = ids,
+					empty_pool = (#ids == 0),
+				}
+			end
+
+			local nsec = uci_get(tid)
+			local tlbl = (type(nsec) == "table" and (get_node_short_remark(tid) or nsec.remarks)) or tid
+			add_id(tid)
+			if type(fb_list) == "table" then
+				for i = 1, math.min(#fb_list, 4) do
+					add_id(fb_list[i])
+				end
+			end
+			return {
+				kind = "node",
+				target = tid,
+				target_label = tlbl,
+				node_ids = ids,
+			}
+		end
+
+		local shunt_sec = uci_get(shunt_id) or {}
+		local ov_def = (type(ov.default_node) == "string" and api.trim(ov.default_node) ~= "") and api.trim(ov.default_node) or nil
+		local eff_def = ov_def or simple_util.get_effective_default_node(shunt_sec) or "_direct"
+		local def_fbs = simple_util.to_array(shunt_sec.default_fallback_nodes)
+		local default_channel = expand_target(eff_def, def_fbs, nil)
+		default_channel.id = "_default"
+		default_channel.remarks = i18n.translate("Default Outbound")
+
+		local channels = {}
+		uci_foreach("simple_shunt_rule", function(r)
+			local rid = r[".name"]
+			if not rid or rid == "" then return end
+			local ro = type(ov_rules[rid]) == "table" and ov_rules[rid] or nil
+			local en = (ro and ro.enabled ~= nil) and tostring(ro.enabled) or tostring(r.enabled or "1")
+			if en == "0" then return end
+			local rnode = (ro and ro.node ~= nil) and api.trim(tostring(ro.node)) or api.trim(tostring(r.node or "_default"))
+			local rfbs = simple_util.to_array(r.fallback_nodes)
+			local ch
+			if rnode == "_default" then
+				if #rfbs > 0 then
+					ch = expand_target(eff_def, rfbs, nil)
+				else
+					local copied_ids = {}
+					for i = 1, #(default_channel.node_ids or {}) do
+						copied_ids[i] = default_channel.node_ids[i]
+					end
+					ch = {
+						kind = "follow_default",
+						target = "_default",
+						target_label = i18n.translate("Use default outbound node"),
+						node_ids = copied_ids,
+					}
+				end
+			else
+				ch = expand_target(rnode, rfbs, r.auto_keyword)
+			end
+			ch.id = rid
+			ch.remarks = r.remarks or rid
+			channels[#channels + 1] = ch
+		end)
+
+		http_write_json({
+			ok = true,
+			stage = "shunt_plan",
+			default_channel = default_channel,
+			channels = channels,
+			probe_ids = probe_ids,
+			nodes_meta = nodes_meta,
+		})
+		return
+	end
+
+	local raw_ids = api.trim(http.formvalue("ids") or "")
 	local max_n = math.min(16, math.max(1, tonumber(http.formvalue("top_k")) or 10))
 	local ids = {}
 	for tok in raw_ids:gmatch("[^,%s]+") do

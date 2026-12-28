@@ -66,7 +66,7 @@ end
 <% if need_sort then -%>
 <script src="<%=resource%>/view/<%=appname%>/Sortable.min.js?v=<%=pcdata(api.get_version())%>"></script>
 <% end -%>
-<script src="<%=resource%>/view/<%=appname%>/node_list_sort.js?v=<%=pcdata(api.get_version())%>.r54"></script>
+<script src="<%=resource%>/view/<%=appname%>/node_list_sort.js?v=<%=pcdata(api.get_version())%>.r55"></script>
 <script src="<%=resource%>/view/<%=appname%>/qrcode.min.js?v=<%=pcdata(api.get_version())%>"></script>
 <script src="<%=resource%>/view/<%=appname%>/link-share.js?v=<%=pcdata(api.get_version())%>.r54"></script>
 
@@ -427,37 +427,101 @@ html[data-pw-dark="1"] .pw-lat-link.is-err {
 }
 
 /* Sort headers & per-group filter bar (never overwrite select padding-right!) */
+#node_list .cbi-section-table th input.nodes_select_all {
+	vertical-align: middle;
+	margin: 0 !important;
+}
+
 th[data-pw-sort] {
 	cursor: pointer;
 	user-select: none;
 	white-space: nowrap;
+	transition: color 0.14s ease;
 }
 
 th[data-pw-sort]:hover {
-	text-decoration: underline;
+	color: var(--text, inherit);
+	text-decoration: none;
 }
 
 .pw-sort-arrow {
 	display: inline-block;
-	min-width: 1em;
-	margin-left: 4px;
-	font-size: 90%;
+	margin-left: 3px;
+	font-size: 10px;
+	line-height: 1;
+	vertical-align: middle;
+	color: var(--pw-accent, #2563eb);
+}
+
+.pw-sort-arrow:empty {
+	display: none;
 }
 
 .pw-sort-sub {
-	font-weight: normal;
-	font-size: 85%;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 2px;
+	padding: 1px 7px;
+	margin-left: 10px;
+	border-radius: 999px;
+	border: 1px solid var(--pw-sub-border, rgba(127, 127, 127, 0.26));
+	background: var(--pw-sub-surface, rgba(127, 127, 127, 0.06));
+	color: inherit;
+	font-weight: 500;
+	font-size: 11px;
+	letter-spacing: 0;
+	text-transform: none;
+	line-height: 1.35;
+	vertical-align: middle;
 	opacity: 0.85;
-	margin-left: 8px;
 	cursor: pointer;
-	text-decoration: underline dotted;
+	text-decoration: none !important;
 	white-space: nowrap;
+	transition: opacity 0.14s ease, border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+
+.pw-sort-sub + .pw-sort-sub {
+	margin-left: 4px;
+}
+
+.pw-sort-sub[data-pw-sort="orig"] {
+	padding: 1px 6px;
+	font-size: 11.5px;
+}
+
+.pw-sort-sub:hover {
+	opacity: 1;
+	border-color: rgba(37, 99, 235, 0.45);
+	background: rgba(37, 99, 235, 0.09);
+	color: var(--pw-accent, #2563eb);
+	text-decoration: none !important;
 }
 
 .pw-sort-sub.pw-sort-active {
 	opacity: 1;
-	font-weight: 700;
-	color: var(--pw-accent, inherit);
+	font-weight: 600;
+	border-color: rgba(37, 99, 235, 0.52);
+	background: rgba(37, 99, 235, 0.13);
+	color: var(--pw-accent, #1d4ed8);
+}
+
+.pw-sort-sub.pw-sort-active[data-pw-dir="asc"]::after {
+	content: "↑";
+	font-size: 10px;
+}
+
+.pw-sort-sub.pw-sort-active[data-pw-dir="desc"]::after {
+	content: "↓";
+	font-size: 10px;
+}
+
+html[data-darkmode="true"] .pw-sort-sub.pw-sort-active,
+html[data-pw-dark="1"] .pw-sort-sub.pw-sort-active,
+html[data-argon-mode="dark"] .pw-sort-sub.pw-sort-active {
+	color: #93c5fd;
+	border-color: rgba(96, 165, 250, 0.48);
+	background: rgba(59, 130, 246, 0.22);
 }
 
 .pw-sort-note {
@@ -532,16 +596,14 @@ tr.pw-row-hidden {
 }
 
 .pw-node-addr {
-	font-size: 12px;
+	display: block;
+	font-size: 11.5px;
 	line-height: 1.35;
 	margin-top: 2px;
-	opacity: 0.68;
+	padding-left: 28px;
+	opacity: 0.62;
 	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 	word-break: break-all;
-}
-
-#node_list:not(.pw-show-node-addr) .pw-node-addr {
-	display: none !important;
 }
 
 /* Native modal cards in Node List */
@@ -644,6 +706,43 @@ tr.pw-row-hidden {
 		65% { box-shadow: 0 0 0 7px rgba(37, 99, 235, 0); }
 		100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); }
 	}
+	@keyframes pwSpin360 {
+		from { transform: rotate(0deg); }
+		to { transform: rotate(360deg); }
+	}
+	button.pw-bare-btn.pw-th-tcping-btn {
+		display: inline-flex !important;
+		align-items: center;
+		justify-content: center;
+		width: 18px !important;
+		height: 18px !important;
+		min-width: 18px !important;
+		min-height: 18px !important;
+		padding: 0 !important;
+		margin: 0 0 0 4px !important;
+		border-radius: 4px;
+		border: none !important;
+		background: transparent !important;
+		box-shadow: none !important;
+		color: inherit;
+		font-size: 12px;
+		font-weight: 700;
+		line-height: 1;
+		vertical-align: middle;
+		opacity: 0.62;
+		cursor: pointer;
+		transition: opacity 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+	}
+	button.pw-bare-btn.pw-th-tcping-btn:hover {
+		opacity: 1;
+		color: var(--pw-accent, #2563eb);
+		background: rgba(127, 127, 127, 0.14) !important;
+	}
+	button.pw-bare-btn.pw-th-tcping-btn.is-spinning {
+		opacity: 1;
+		color: var(--pw-accent, #2563eb);
+		animation: pwSpin360 0.85s linear infinite;
+	}
 	#node_list tr.pw-focus-pulse {
 		animation: pwLocatePulseRing 1.3s ease-out 1;
 	}
@@ -745,6 +844,8 @@ tr.pw-row-hidden {
 		background: transparent !important;
 		padding: 0 !important;
 		width: auto !important;
+		height: auto !important;
+		min-height: 0 !important;
 	}
 	#node_list.pw-nl-grid-mode table.cbi-section-table > tbody > tr > td.pw-remark::before,
 	#node_list.pw-nl-grid-mode table.cbi-section-table > tbody > tr > td.pw-checkbox::before,
@@ -871,7 +972,6 @@ tr.pw-row-hidden {
 <script type="text/javascript">
 	//<![CDATA[
 	const PW_LS_AUTO_TCPING = "kwl_nl_auto_tcping";
-	const PW_LS_SHOW_ADDR = "kwl_nl_show_addr";
 	const PW_LS_VIEW_MODE = "kwl_nl_view_mode";
 	function pwReadLocalPref(key, defVal) {
 		try {
@@ -887,7 +987,6 @@ tr.pw-row-hidden {
 		} catch (e) {}
 	}
 	let auto_detection_time = (pwReadLocalPref(PW_LS_AUTO_TCPING, "1") === "1") ? "tcping" : "0";
-	let show_node_info = pwReadLocalPref(PW_LS_SHOW_ADDR, "0");
 	let nl_view_mode = (function() {
 		try { return (window.localStorage && localStorage.getItem(PW_LS_VIEW_MODE) === "grid") ? "grid" : "table"; } catch (e) { return "table"; }
 	})();
@@ -1759,14 +1858,70 @@ tr.pw-row-hidden {
 			if (isInputBtn) btn.value = txt; else btn.textContent = txt;
 		};
 		const CHUNK_SIZE = 18;
+		const survivors = [];
 		const state = { running: true, stop: false, done: 0, total: tasks.length, cursor: 0 };
 		_batchUrlTestState = state;
 		const updateBtn = () => setBtnText("<%:Stop Test%> (" + state.done + "/" + state.total + ")");
 
+		const finishAll = () => {
+			state.running = false;
+			setBtnText(origLabel);
+			if (window.pwHydrateNodeMetaBadges) window.pwHydrateNodeMetaBadges(visibleContainer);
+			if (window.pwNodeSort && typeof window.pwNodeSort.refreshAll === "function") window.pwNodeSort.refreshAll();
+		};
+
+		const runStallStage = () => {
+			if (state.stop || survivors.length === 0) {
+				finishAll();
+				return;
+			}
+			survivors.sort((a, b) => a.ms - b.ms);
+			const topSurvivors = survivors.slice(0, 10);
+			setBtnText("<%:Stop Test%> · 32KB (" + topSurvivors.length + ")...");
+			const fd2 = new FormData();
+			fd2.append("stage", "stall");
+			fd2.append("top_k", "10");
+			fd2.append("ids", topSurvivors.map(s => s.id).join(","));
+			fetch('<%=api.url("compound_node_check")%>', { method: "POST", body: fd2 })
+				.then(r => r.json())
+				.then(res => {
+					if (state.stop) {
+						finishAll();
+						return;
+					}
+					if (res && res.wan_flapped) {
+						if (window.pwToast) window.pwToast("🛡 <%:Physical WAN link flapped during probe; skipped marking nodes Stalled to prevent false positives.%>", "warn");
+						finishAll();
+						return;
+					}
+					const rmap = (res && res.results) || {};
+					window._pwNodeOverviewMeta = window._pwNodeOverviewMeta || {};
+					window._pwNodeOverviewMeta.stalls = window._pwNodeOverviewMeta.stalls || {};
+					let stallCnt = 0;
+					Object.keys(rmap).forEach(nid => {
+						const rec = rmap[nid];
+						if (rec && rec.stalled) {
+							stallCnt++;
+							window._pwNodeOverviewMeta.stalls[nid] = rec;
+						} else {
+							delete window._pwNodeOverviewMeta.stalls[nid];
+						}
+					});
+					if (stallCnt > 0 && window.pwToast) {
+						window.pwToast("🩺 <%:Compound Check Complete%>: ⚠ " + stallCnt + " <%:Stalled%>", "warn");
+					}
+					finishAll();
+				})
+				.catch(() => finishAll());
+		};
+
 		const runNextChunk = () => {
-			if (state.stop || state.cursor >= state.total) {
-				state.running = false;
-				setBtnText(origLabel);
+			if (state.stop) {
+				finishAll();
+				return;
+			}
+			if (state.cursor >= state.total) {
+				runStallStage();
 				return;
 			}
 			const chunk = tasks.slice(state.cursor, state.cursor + CHUNK_SIZE);
@@ -1782,7 +1937,12 @@ tr.pw-row-hidden {
 				.then(res => {
 					const rmap = (res && res.results) || {};
 					chunk.forEach(it => {
-						pwApplyBatchUrlTestItem(it.id, it.dom, rmap[it.id]);
+						const rec = rmap[it.id];
+						pwApplyBatchUrlTestItem(it.id, it.dom, rec);
+						const obj = window._pwNodeByIdMap && window._pwNodeByIdMap[it.id];
+						const isNormal = !obj || String(obj.protocol || "").indexOf("_") !== 0;
+						const ms = rec && rec.use_time != null ? parseInt(rec.use_time, 10) : 0;
+						if (isNormal && ms > 0) survivors.push({ id: it.id, ms: ms });
 						state.done++;
 					});
 					if (state.running) updateBtn();
@@ -1910,7 +2070,11 @@ tr.pw-row-hidden {
 	}
 
 	let _batchTcpingState = null;
-	function tcping_visible_nodes(btn) {
+	function tcping_visible_nodes(btn, ev) {
+		if (ev) {
+			ev.preventDefault();
+			ev.stopPropagation();
+		}
 		if (_batchTcpingState && _batchTcpingState.running) {
 			_batchTcpingState.stop = true;
 			return;
@@ -1934,17 +2098,36 @@ tr.pw-row-hidden {
 			}
 		});
 		if (tasks.length === 0) return;
-		const origLabel = btn.dataset.origLabel || btn.value;
-		btn.dataset.origLabel = origLabel;
+		const isIconBtn = !!(btn && btn.classList && btn.classList.contains("pw-th-tcping-btn"));
+		const isInputBtn = !!(btn && btn.tagName === "INPUT");
+		const origLabel = btn ? (btn.dataset.origLabel || (isIconBtn ? (btn.title || "<%:Batch TCPing%>") : (isInputBtn ? btn.value : btn.textContent))) : "";
+		if (btn) btn.dataset.origLabel = origLabel;
 		const state = { running: true, stop: false, done: 0, total: tasks.length, idx: 0, active: 0 };
 		_batchTcpingState = state;
 		const updateBtn = () => {
-			btn.value = "<%:Stop Test%> (" + state.done + "/" + state.total + ")";
+			if (!btn) return;
+			const progTxt = "<%:Stop Test%> (" + state.done + "/" + state.total + ")";
+			if (isIconBtn) {
+				btn.classList.add("is-spinning");
+				btn.title = progTxt;
+			} else if (isInputBtn) {
+				btn.value = progTxt;
+			} else {
+				btn.textContent = progTxt;
+			}
 		};
 		const finishIfDone = () => {
 			if (state.active === 0 && (state.stop || state.idx >= state.total)) {
 				state.running = false;
-				btn.value = origLabel;
+				if (!btn) return;
+				if (isIconBtn) {
+					btn.classList.remove("is-spinning");
+					btn.title = origLabel;
+				} else if (isInputBtn) {
+					btn.value = origLabel;
+				} else {
+					btn.textContent = origLabel;
+				}
 			}
 		};
 		const nextTask = () => {
@@ -1965,15 +2148,6 @@ tr.pw-row-hidden {
 		const workers = Math.min(8, tasks.length);
 		for (let w = 0; w < workers; w++) {
 			nextTask();
-		}
-	}
-
-	function toggle_show_node_addr(chk) {
-		show_node_info = (chk && chk.checked) ? "1" : "0";
-		pwWriteLocalPref(PW_LS_SHOW_ADDR, show_node_info);
-		const root = document.getElementById("node_list");
-		if (root) {
-			root.classList.toggle("pw-show-node-addr", show_node_info === "1");
 		}
 	}
 
@@ -2811,9 +2985,7 @@ tr.pw-row-hidden {
 		<div class="pw-toolbar-btns">
 			<input class="btn cbi-button cbi-button-add" type="button" onclick="node_action('add')" value="<%:Add%>" />
 			<input class="btn cbi-button cbi-button-add" type="button" onclick="add_link_div.open()" value="<%:Add the node via the link%>" />
-			<input class="btn cbi-button cbi-button-apply" type="button" id="batch_tcping_btn" onclick="tcping_visible_nodes(this)" value="<%:Batch TCPing%>" />
-			<input class="btn cbi-button cbi-button-apply" type="button" id="batch_urltest_btn" onclick="urltest_visible_nodes(this)" value="<%:Batch URL Test%>" />
-			<button class="btn cbi-button cbi-button-action" type="button" id="batch_compound_btn" onclick="window.pwRunCompoundNodeCheck(this)" title="<%:2-Stage Funnel Check: Batch RealPing first, then 32KB silent stall check on top fastest survivors%>">🩺 <%:Compound Check%></button>
+			<button class="btn cbi-button cbi-button-apply" type="button" id="batch_urltest_btn" onclick="urltest_visible_nodes(this)" title="<%:2-Stage Funnel Check: Batch RealPing first, then 32KB silent stall check on top fastest survivors%>">⚡ <%:Batch URL Test%></button>
 			<input class="btn cbi-button cbi-button-neutral" type="button" onclick="dup_nodes_div.open()" value="<%:Deduplicate Nodes%>" />
 			<button class="btn cbi-button cbi-button-neutral" type="button" onclick="window.pwCleanTimeoutNodes(this)" title="<%:Remove nodes that failed URL Test / TCPing while automatically protecting active, referenced, and ★ favorite nodes%>">🧹 <%:Clean Timed-Out%></button>
 			<button class="btn cbi-button cbi-button-neutral" type="button" onclick="window.pwLocateActiveNode()" title="<%:Jump to the currently active or selected node across groups%>">🎯 <%:Locate Active%></button>
@@ -2831,13 +3003,6 @@ tr.pw-row-hidden {
 				</span>
 				<label for="pw_toggle_auto_tcping"><%:Auto TCPing%></label>
 			</span>
-			<span class="pw-inline-check" title="<%:Temporarily display server address and port below node remarks%>">
-				<span class="cbi-checkbox">
-					<input class="cbi-input-checkbox" type="checkbox" id="pw_toggle_show_addr" onchange="toggle_show_node_addr(this)" />
-					<label for="pw_toggle_show_addr"></label>
-				</span>
-				<label for="pw_toggle_show_addr"><%:Show Address%></label>
-			</span>
 			<span class="pw-inline-check" title="<%:Toggle screenshot privacy mask (blur public IPs, ISP, and node addresses; hover to peek)%>">
 				<span class="cbi-checkbox">
 					<input class="cbi-input-checkbox" type="checkbox" id="pw_toggle_privacy_mask" onchange="pwSetNodeListPrivacyMask(this.checked)" />
@@ -2851,9 +3016,7 @@ tr.pw-row-hidden {
 <script type="text/javascript">
 	(function() {
 		var cAuto = document.getElementById("pw_toggle_auto_tcping");
-		var cAddr = document.getElementById("pw_toggle_show_addr");
 		if (cAuto) cAuto.checked = (auto_detection_time === "tcping");
-		if (cAddr) cAddr.checked = (show_node_info === "1");
 		if (typeof window.pwSetNodeListViewMode === "function") window.pwSetNodeListViewMode(nl_view_mode);
 		var privOn = (pwReadLocalPref("kwl_privacy_mask", "0") === "1");
 		if (privOn) document.documentElement.setAttribute("data-kwl-privacy", "1");
@@ -2877,7 +3040,7 @@ tr.pw-row-hidden {
 						<input class="cbi-input-checkbox nodes_select_all" type="checkbox" onclick="checked_all_node(this)" title="<%:Select all%>"/>
 					</th>
 					<th class="th cbi-section-table-cell pw-th-remark" style="width:52%"><%:Remarks%></th>
-					<th class="th cbi-section-table-cell" style="width:10%">TCPing</th>
+					<th class="th cbi-section-table-cell" style="width:10%"><span>TCPing</span><button type="button" class="pw-bare-btn pw-th-tcping-btn" onclick="tcping_visible_nodes(this, event)" title="<%:Batch TCPing%>">↻</button></th>
 					<th class="th cbi-section-table-cell" style="width:10%"><%:URL Test%></th>
 					<th class="th cbi-section-table-cell cbi-section-actions"></th>
 				</tr>
@@ -3578,7 +3741,6 @@ tr.pw-row-hidden {
 			}
 
 			const nodeListRoot = document.getElementById("node_list");
-			nodeListRoot.classList.toggle("pw-show-node-addr", show_node_info === "1");
 			nodeListRoot.classList.toggle("pw-nl-grid-mode", nl_view_mode === "grid");
 			nodeListRoot.innerHTML = emptyGuideHtml + addTabDOM(tab_ul_li_html, tab_content_html);
 
@@ -3854,9 +4016,7 @@ tr.pw-row-hidden {
 
 <div id="pw_batch_float_bar" class="pw-batch-float-bar">
 	<span style="font-weight:700;white-space:nowrap;">✓ <%:Selected%> <span id="pw_batch_sel_cnt">0</span> <%:nodes%></span>
-	<button type="button" class="btn cbi-button cbi-button-apply" style="padding:2px 10px;font-size:12px;" onclick="urltest_visible_nodes(document.getElementById('batch_urltest_btn')||this)"><%:Batch URL Test%></button>
-	<button type="button" class="btn cbi-button cbi-button-action" style="padding:2px 10px;font-size:12px;" onclick="window.pwRunCompoundNodeCheck(this)">🩺 <%:Compound Check%></button>
-	<button type="button" class="btn cbi-button cbi-button-apply" style="padding:2px 10px;font-size:12px;" onclick="tcping_visible_nodes(document.getElementById('batch_tcping_btn')||this)"><%:Batch TCPing%></button>
+	<button type="button" class="btn cbi-button cbi-button-apply" style="padding:2px 10px;font-size:12px;" onclick="urltest_visible_nodes(this)" title="<%:2-Stage Funnel Check: Batch RealPing first, then 32KB silent stall check on top fastest survivors%>">⚡ <%:Batch URL Test%></button>
 	<button type="button" class="btn cbi-button cbi-button-action" style="padding:2px 10px;font-size:12px;" onclick="window.pwBatchProbeSelectedUdp(this)">🎮 <%:Batch UDP Test%></button>
 	<button type="button" class="btn cbi-button cbi-button-action" style="padding:2px 10px;font-size:12px;" onclick="window.pwBatchStarSelectedNodes('1')">★ <%:Favorite%></button>
 	<button type="button" class="btn cbi-button cbi-button-neutral" style="padding:2px 10px;font-size:12px;" onclick="window.pwBatchStarSelectedNodes('0')">☆ <%:Unfavorite%></button>
@@ -4386,107 +4546,7 @@ tr.pw-row-hidden {
 			.finally(function() { if (btn) btn.disabled = false; });
 	};
 
-	var _pwCompoundBusy = false;
-	window.pwRunCompoundNodeCheck = function(btn) {
-		if (_pwCompoundBusy) return;
-		if (typeof window.pwEnsureActiveGroupFullyMounted === "function") window.pwEnsureActiveGroupFullyMounted();
-		var visibleContainer = document.querySelector('#cbi-<%=appname%>-nodes > .cbi-tabcontainer[style*="display:block"], #cbi-<%=appname%>-nodes > .cbi-tabcontainer[style*="display: block"]');
-		if (!visibleContainer) return;
-		var rows = Array.from(visibleContainer.querySelectorAll("tr.cbi-section-table-row")).filter(function(r) { return !r.classList.contains("pw-row-hidden"); });
-		var checkedRows = rows.filter(function(r) { var c = r.querySelector(".nodes_select"); return c && c.checked; });
-		var targetRows = checkedRows.length > 0 ? checkedRows : rows;
-		var tasks = [];
-		targetRows.forEach(function(r) {
-			var id = r.id.replace("cbi-<%=appname%>-", "");
-			var obj = window._pwNodeByIdMap && window._pwNodeByIdMap[id];
-			if (!id || (obj && String(obj.protocol || "").indexOf("_") === 0)) return;
-			var link = r.querySelector("td.pw-urltest a");
-			if (link) tasks.push({ id: id, dom: link, row: r });
-		});
-		if (!tasks.length) return;
-		_pwCompoundBusy = true;
-		var origTxt = btn ? btn.textContent : "";
-		var setLbl = function(t) { if (btn) btn.textContent = t; };
-		if (btn) btn.disabled = false;
-		var survivors = [];
-		var cursor = 0;
-		var CHUNK = 18;
-		function finishAll() {
-			_pwCompoundBusy = false;
-			setLbl(origTxt);
-			if (window.pwHydrateNodeMetaBadges) window.pwHydrateNodeMetaBadges(visibleContainer);
-			if (window.pwNodeSort && typeof window.pwNodeSort.refreshAll === "function") window.pwNodeSort.refreshAll();
-		}
-		function runStage2() {
-			survivors.sort(function(a, b) { return a.ms - b.ms; });
-			var topSurvivors = survivors.slice(0, 10);
-			if (!topSurvivors.length) {
-				if (window.pwToast) window.pwToast("⚠ <%:Stage 1 finished: no reachable nodes to run 32KB stall check.%>", "warn");
-				finishAll();
-				return;
-			}
-			setLbl("🩺 2/2 32KB (" + topSurvivors.length + ")...");
-			var fd2 = new FormData();
-			fd2.append("stage", "stall");
-			fd2.append("top_k", "10");
-			fd2.append("ids", topSurvivors.map(function(s) { return s.id; }).join(","));
-			fetch('<%=api.url("compound_node_check")%>', { method: "POST", body: fd2 })
-				.then(function(r) { return r.json(); })
-				.then(function(res) {
-					if (res && res.wan_flapped) {
-						if (window.pwToast) window.pwToast("🛡 <%:Physical WAN link flapped during probe; skipped marking nodes Stalled to prevent false positives.%>", "warn");
-						finishAll();
-						return;
-					}
-					var rmap = (res && res.results) || {};
-					window._pwNodeOverviewMeta = window._pwNodeOverviewMeta || {};
-					window._pwNodeOverviewMeta.stalls = window._pwNodeOverviewMeta.stalls || {};
-					var okCnt = 0, stallCnt = 0;
-					Object.keys(rmap).forEach(function(nid) {
-						var rec = rmap[nid];
-						if (rec && rec.stalled) {
-							stallCnt++;
-							window._pwNodeOverviewMeta.stalls[nid] = rec;
-						} else {
-							okCnt++;
-							delete window._pwNodeOverviewMeta.stalls[nid];
-						}
-					});
-					if (window.pwToast) {
-						window.pwToast("🩺 <%:Compound Check Complete%>: " + okCnt + " <%:Healthy%>" + (stallCnt > 0 ? (" · ⚠ " + stallCnt + " <%:Stalled%>") : ""), stallCnt > 0 ? "warn" : "ok");
-					}
-					finishAll();
-				})
-				.catch(function() { finishAll(); });
-		}
-		function nextStage1() {
-			if (cursor >= tasks.length) { runStage2(); return; }
-			var chunk = tasks.slice(cursor, cursor + CHUNK);
-			cursor += chunk.length;
-			setLbl("🩺 1/2 Ping (" + Math.min(cursor, tasks.length) + "/" + tasks.length + ")");
-			chunk.forEach(function(it) { it.dom.dataset.busy = "1"; pwSetLatencyPill(it.dom, "<%:Check...%>", ""); });
-			var fd1 = new FormData();
-			fd1.append("stage", "urltest");
-			fd1.append("ids", chunk.map(function(it) { return it.id; }).join(","));
-			fetch('<%=api.url("compound_node_check")%>', { method: "POST", body: fd1 })
-				.then(function(r) { return r.json(); })
-				.then(function(res) {
-					var rmap = (res && res.results) || {};
-					chunk.forEach(function(it) {
-						var rec = rmap[it.id];
-						pwApplyBatchUrlTestItem(it.id, it.dom, rec);
-						var ms = rec && rec.use_time != null ? parseInt(rec.use_time, 10) : 0;
-						if (ms > 0) survivors.push({ id: it.id, ms: ms });
-					});
-					nextStage1();
-				})
-				.catch(function() {
-					chunk.forEach(function(it) { it.dom.dataset.busy = "0"; pwSetLatencyPill(it.dom, "<%:Error%>", "is-err"); });
-					nextStage1();
-				});
-		}
-		nextStage1();
-	};
+	window.pwRunCompoundNodeCheck = urltest_visible_nodes;
 
 	document.addEventListener("DOMContentLoaded", function() {
 		try {
