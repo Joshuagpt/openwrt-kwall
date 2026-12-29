@@ -65,10 +65,12 @@ jobs:
             --dir repo/25.12/${ARCH}
 
           APK_DIR="repo/25.12/${ARCH}"
-          test "$(find "$APK_DIR" -maxdepth 1 -type f -name '*.apk' | wc -l)" -eq 3
+          test "$(find "$APK_DIR" -maxdepth 1 -type f -name '*.apk' | wc -l)" -eq 5
           test "$(find "$APK_DIR" -maxdepth 1 -type f -name 'luci-app-kwall-*.apk' | wc -l)" -eq 1
           test "$(find "$APK_DIR" -maxdepth 1 -type f -name 'luci-i18n-kwall-zh-cn-*.apk' | wc -l)" -eq 1
           test "$(find "$APK_DIR" -maxdepth 1 -type f -name 'sing-box-extended-*.apk' | wc -l)" -eq 1
+          test "$(find "$APK_DIR" -maxdepth 1 -type f -name 'chinadns-ng-*.apk' | wc -l)" -eq 1
+          test "$(find "$APK_DIR" -maxdepth 1 -type f -name 'naiveproxy-*.apk' | wc -l)" -eq 1
           ls -lh "$APK_DIR"
 
       - name: Download OpenWrt SDK host apk tool
@@ -145,7 +147,15 @@ jobs:
           Architecture: aarch64_cortex-a53
           Feed URL: https://joshuagpt.github.io/openwrt-kwall/25.12/aarch64_cortex-a53/packages.adb
           Public key: https://joshuagpt.github.io/openwrt-kwall/kwall-repo.pem
-          Keep the official OpenWrt repositories enabled for dependencies.
+          Included packages:
+          - luci-app-kwall
+          - luci-i18n-kwall-zh-cn
+          - sing-box-extended
+          - chinadns-ng
+          - naiveproxy (optional standalone client)
+
+          Keep the official OpenWrt repositories enabled for dependencies,
+          especially libatomic required by naiveproxy.
           EOF
 
       - name: Publish GitHub Pages branch
