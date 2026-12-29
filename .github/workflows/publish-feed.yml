@@ -98,8 +98,8 @@ jobs:
           printf '%s\n' "$APK_SIGNING_KEY" > "$KEY_FILE"
           chmod 600 "$KEY_FILE"
 
-          openssl ec -in "$KEY_FILE" -check -noout
-          openssl ec -in "$KEY_FILE" -pubout -out "$PUB_FILE"
+          openssl pkey -in "$KEY_FILE" -check -noout
+          openssl pkey -in "$KEY_FILE" -pubout -out "$PUB_FILE"
 
           APK_TOOL="$SDK_DIR/staging_dir/host/bin/apk"
           APK_DIR="$GITHUB_WORKSPACE/repo/25.12/$ARCH"
