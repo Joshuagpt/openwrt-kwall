@@ -1,7 +1,14 @@
+
 name: Build KWall APK
 
 on:
   workflow_dispatch:
+    inputs:
+      release:
+        description: '构建完成后是否发布 GitHub Release'
+        required: false
+        default: false
+        type: boolean
 
   push:
     branches:
@@ -32,11 +39,9 @@ jobs:
     timeout-minutes: 360
 
     steps:
-      # 1. 获取你的 Fork 源码
       - name: Checkout KWall
         uses: actions/checkout@v4
 
-      # 2. 安装编译依赖
       - name: Install build dependencies
         run: |
           sudo apt-get update
@@ -62,7 +67,6 @@ jobs:
             curl \
             zstd
 
-      # 3. 下载官方 OpenWrt SDK
       - name: Download OpenWrt SDK
         run: |
           set -e
@@ -76,11 +80,9 @@ jobs:
             | sha256sum -c -
 
           mkdir -p "$RUNNER_TEMP/openwrt-sdk"
-
           tar --zstd -xf "$RUNNER_TEMP/openwrt-sdk.tar.zst" \
             -C "$RUNNER_TEMP/openwrt-sdk"
 
-      # 4. 准备 SDK 和 KWall 源码
       - name: Prepare build environment
         run: |
           set -e
@@ -90,30 +92,23 @@ jobs:
           echo "SDK_DIR=$SDK_DIR" >> "$GITHUB_ENV"
 
           test -d "$SDK_DIR"
-
-          # 检查 SDK 自带的官方 LuCI 和 Packages feed
           test -f "$SDK_DIR/feeds/luci/luci.mk"
           test -f "$SDK_DIR/feeds/packages/lang/golang/golang-package.mk"
 
-          # 引入 KWall 所需的额外依赖软件包
           git clone --depth=1 \
             https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git \
             "$SDK_DIR/package/kwall-packages"
 
-          # 将当前 Fork 源码复制到 SDK
           mkdir -p "$SDK_DIR/package/openwrt-kwall"
-
           rsync -a \
             --exclude='.git' \
             --exclude='.github' \
             "$GITHUB_WORKSPACE/" \
             "$SDK_DIR/package/openwrt-kwall/"
 
-          # 检查两个软件包的 Makefile
           test -f "$SDK_DIR/package/openwrt-kwall/luci-app-kwall/Makefile"
           test -f "$SDK_DIR/package/openwrt-kwall/sing-box-extended/Makefile"
 
-      # 5. 配置编译选项
       - name: Configure packages
         working-directory: ${{ runner.temp }}/openwrt-sdk/openwrt-sdk-25.12.7-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64
         run: |
@@ -150,56 +145,48 @@ jobs:
           echo "========== KWall configuration =========="
           grep -E 'CONFIG_(PACKAGE_(luci-app-kwall|sing-box-extended)|SING_BOX_EXTENDED_BUILD_)' .config
 
-      # 6. 编译 sing-box-extended
       - name: Build sing-box-extended
         working-directory: ${{ runner.temp }}/openwrt-sdk/openwrt-sdk-25.12.7-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64
         env:
           GOMAXPROCS: '2'
         run: |
           set -e
-
           make -j2 package/sing-box-extended/compile V=s
 
-      # 7. 编译 luci-app-kwall
       - name: Build luci-app-kwall
         working-directory: ${{ runner.temp }}/openwrt-sdk/openwrt-sdk-25.12.7-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64
         run: |
           set -e
-
           make -j2 package/luci-app-kwall/compile V=s
 
-      # 8. 收集 APK 和生成校验文件
       - name: Collect APK packages
         working-directory: ${{ runner.temp }}/openwrt-sdk/openwrt-sdk-25.12.7-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64
         run: |
           set -e
-
           OUT="$GITHUB_WORKSPACE/output"
           mkdir -p "$OUT"
 
-          # 收集 SDK 实际生成的全部 APK
           while IFS= read -r -d '' APK; do
             RELATIVE="${APK#bin/packages/}"
             mkdir -p "$OUT/$(dirname "$RELATIVE")"
             cp "$APK" "$OUT/$RELATIVE"
           done < <(find bin/packages -type f -name '*.apk' -print0)
 
-          # 确认两个核心包均已生成
           find "$OUT" -name 'sing-box-extended*.apk' | grep .
           find "$OUT" -name 'luci-app-kwall*.apk' | grep .
 
-          # 生成 SHA256
-          find "$OUT" -type f -name '*.apk' -print0 \
-            | sort -z \
-            | xargs -0 sha256sum > "$OUT/SHA256SUMS"
+          (
+            cd "$OUT"
+            find . -type f -name '*.apk' -print0 \
+              | sort -z \
+              | xargs -0 sha256sum > SHA256SUMS
+          )
 
-          # 记录构建信息
           cat > "$OUT/BUILD-INFO.txt" <<EOF
           Project: KWall
           Repository: $GITHUB_REPOSITORY
           Branch: $GITHUB_REF_NAME
           Commit: $GITHUB_SHA
-
           OpenWrt: $OPENWRT_VERSION
           Target: $TARGET
           Subtarget: $SUBTARGET
@@ -215,7 +202,6 @@ jobs:
           echo "========== SHA256 =========="
           cat "$OUT/SHA256SUMS"
 
-      # 9. 上传编译产物
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -223,3 +209,56 @@ jobs:
           path: output/
           if-no-files-found: error
           retention-days: 30
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.release }}
+    runs-on: ubuntu-24.04
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: KWall-OpenWrt-25.12.7-aarch64_cortex-a53
+          path: output/
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+
+          SHORT_SHA="${GITHUB_SHA::7}"
+          BUILD_TIME="$(date -u '+%Y%m%d-%H%M%S')"
+          TAG="kwall-${OPENWRT_VERSION}-${BUILD_TIME}-${SHORT_SHA}"
+
+          mapfile -d '' ASSETS < <(
+            find output -type f -print0 | sort -z
+          )
+
+          if [ "${#ASSETS[@]}" -eq 0 ]; then
+            echo "No release assets found!"
+            exit 1
+          fi
+
+          echo "========== Release tag =========="
+          echo "$TAG"
+
+          echo "========== Release assets =========="
+          printf '%s\n' "${ASSETS[@]}"
+
+          gh release create "$TAG" \
+            "${ASSETS[@]}" \
+            --target "$GITHUB_SHA" \
+            --title "KWall OpenWrt ${OPENWRT_VERSION} - ${SHORT_SHA}" \
+            --notes "KWall APK build for OpenWrt ${OPENWRT_VERSION}.
+
+          Target: ${TARGET}/${SUBTARGET}
+          Architecture: aarch64_cortex-a53
+          Commit: ${GITHUB_SHA}
+
+          Includes compiled APK packages, SHA256SUMS and BUILD-INFO.txt."
