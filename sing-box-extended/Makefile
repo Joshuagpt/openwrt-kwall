@@ -42,7 +42,8 @@ PKG_CONFIG_DEPENDS:= \
 	CONFIG_SING_BOX_EXTENDED_BUILD_TRUSTTUNNEL \
 	CONFIG_SING_BOX_EXTENDED_BUILD_UTLS \
 	CONFIG_SING_BOX_EXTENDED_BUILD_V2RAY_API \
-	CONFIG_SING_BOX_EXTENDED_BUILD_WIREGUARD
+	CONFIG_SING_BOX_EXTENDED_BUILD_WIREGUARD \
+	CONFIG_SING_BOX_EXTENDED_BUILD_NAIVE
 
 PKG_BUILD_DEPENDS:=golang/host
 PKG_BUILD_PARALLEL:=1
@@ -57,6 +58,14 @@ GO_PKG_LDFLAGS_X:= \
 
 include $(INCLUDE_DIR)/package.mk
 include $(TOPDIR)/feeds/packages/lang/golang/golang-package.mk
+
+# NaiveProxy uses the Cronet musl toolchain instead of the SDK GCC wrappers.
+ifeq ($(CONFIG_SING_BOX_EXTENDED_BUILD_NAIVE),y)
+GO_PKG_TARGET_VARS += \
+	CC="$(CRONET_CC)" \
+	CXX="$(CRONET_CXX)" \
+	CGO_LDFLAGS="$(CRONET_CGO_LDFLAGS)"
+endif
 
 define Package/sing-box-extended
   SECTION:=net
@@ -163,6 +172,10 @@ define Package/sing-box-extended/config
     bool "Build with V2Ray API support"
     default n
 
+    config SING_BOX_EXTENDED_BUILD_NAIVE
+    bool "Build with NaiveProxy outbound support (Cronet, musl)"
+    default n
+
     config SING_BOX_EXTENDED_BUILD_WIREGUARD
     bool "Build with WireGuard / AmneziaWG / WARP support"
     default y
@@ -192,6 +205,7 @@ GO_PKG_TAGS:=$(subst $(space),$(comma),$(strip \
 	$(if $(CONFIG_SING_BOX_EXTENDED_BUILD_TRUSTTUNNEL),with_trusttunnel) \
 	$(if $(CONFIG_SING_BOX_EXTENDED_BUILD_UTLS),with_utls) \
 	$(if $(CONFIG_SING_BOX_EXTENDED_BUILD_V2RAY_API),with_v2ray_api) \
+	$(if $(CONFIG_SING_BOX_EXTENDED_BUILD_NAIVE),with_naive_outbound with_musl) \
 	$(if $(CONFIG_SING_BOX_EXTENDED_BUILD_WIREGUARD),with_wireguard) \
 ))
 
