@@ -1,50 +1,169 @@
 
-name: Build KWall APK
+name: KWall Upstream Auto Build
 
 on:
+  # 每 6 小时检查一次上游
+  schedule:
+    - cron: '17 */6 * * *'
+
+  # 允许手动运行
   workflow_dispatch:
     inputs:
-      release:
-        description: 'Build and publish GitHub Release'
+      force_build:
+        description: '强制编译并发布，即使上游没有新提交'
         required: false
         default: false
         type: boolean
 
+  # 修改工作流后允许自动检查
   push:
     branches:
       - main
     paths:
-      - 'luci-app-kwall/**'
-      - 'sing-box-extended/**'
       - '.github/workflows/main.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: kwall-apk-build
+  group: kwall-upstream-build
   cancel-in-progress: false
 
 env:
   OPENWRT_VERSION: '25.12.7'
   TARGET: 'mediatek'
   SUBTARGET: 'filogic'
+  ARCH: 'aarch64_cortex-a53'
+
   SDK_NAME: 'openwrt-sdk-25.12.7-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64'
   SDK_SHA256: 'de190954b4beff475f1b1a4dcd076ad55612a66ab3db4e01abada876ef8348bb'
 
+  UPSTREAM_REPO: 'https://github.com/kiddin9/openwrt-kwall.git'
+
 jobs:
+
+  # ============================================================
+  # 1. 检查上游更新
+  # ============================================================
+  check-upstream:
+    name: Check KWall Upstream
+    runs-on: ubuntu-24.04
+
+    outputs:
+      should_build: ${{ steps.compare.outputs.should_build }}
+      upstream_sha: ${{ steps.compare.outputs.upstream_sha }}
+      upstream_short: ${{ steps.compare.outputs.upstream_short }}
+
+    steps:
+      - name: Compare upstream commit
+        id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE_BUILD: ${{ inputs.force_build }}
+        run: |
+          set -euo pipefail
+
+          echo "========== Check upstream =========="
+
+          UPSTREAM_SHA="$(git ls-remote "$UPSTREAM_REPO" refs/heads/main | awk '{print $1}')"
+
+          if [ -z "$UPSTREAM_SHA" ]; then
+            echo "Cannot obtain upstream commit"
+            exit 1
+          fi
+
+          UPSTREAM_SHORT="${UPSTREAM_SHA:0:12}"
+
+          echo "Upstream commit: $UPSTREAM_SHA"
+
+          echo "========== Read latest Release =========="
+
+          LATEST_BODY="$(gh api \
+            "repos/${GITHUB_REPOSITORY}/releases?per_page=1" \
+            --jq '.[0].body // ""' 2>/dev/null || true)"
+
+          LAST_SHA="$(printf '%s\n' "$LATEST_BODY" \
+            | sed -nE 's/^Upstream commit: ([0-9a-f]{40})$/\1/p' \
+            | head -n1)"
+
+          SHOULD_BUILD=false
+
+          if [ "${FORCE_BUILD:-false}" = "true" ]; then
+
+            echo "Manual force build enabled"
+            SHOULD_BUILD=true
+
+          elif [ -z "$LAST_SHA" ]; then
+
+            echo "No previous upstream build record"
+            SHOULD_BUILD=true
+
+          elif [ "$LAST_SHA" = "$UPSTREAM_SHA" ]; then
+
+            echo "Upstream unchanged"
+            SHOULD_BUILD=false
+
+          else
+
+            echo "Comparing upstream source changes"
+
+            TMP_GIT="$RUNNER_TEMP/upstream-check"
+            mkdir -p "$TMP_GIT"
+
+            git -C "$TMP_GIT" init -q
+            git -C "$TMP_GIT" remote add origin "$UPSTREAM_REPO"
+
+            if git -C "$TMP_GIT" fetch -q --no-tags --depth=1 origin "$LAST_SHA" \
+              && git -C "$TMP_GIT" fetch -q --no-tags --depth=1 origin "$UPSTREAM_SHA"; then
+
+              CHANGED_FILES="$(git -C "$TMP_GIT" diff \
+                --name-only "$LAST_SHA" "$UPSTREAM_SHA" \
+                -- luci-app-kwall/ sing-box-extended/)"
+
+              if [ -n "$CHANGED_FILES" ]; then
+                echo "KWall source changes detected:"
+                echo "$CHANGED_FILES"
+                SHOULD_BUILD=true
+              else
+                echo "Only non-package files changed"
+                SHOULD_BUILD=false
+              fi
+
+            else
+              echo "Unable to compare previous commit; build safely"
+              SHOULD_BUILD=true
+            fi
+
+          fi
+
+          echo "should_build=$SHOULD_BUILD" >> "$GITHUB_OUTPUT"
+          echo "upstream_sha=$UPSTREAM_SHA" >> "$GITHUB_OUTPUT"
+          echo "upstream_short=$UPSTREAM_SHORT" >> "$GITHUB_OUTPUT"
+
+          echo "========== Result =========="
+          echo "Build required: $SHOULD_BUILD"
+
+  # ============================================================
+  # 2. SDK 环境及源码准备
+  # ============================================================
   build:
     name: Build KWall APK
+    needs: check-upstream
+
+    if: needs.check-upstream.outputs.should_build == 'true'
+
     runs-on: ubuntu-24.04
     timeout-minutes: 360
 
+    env:
+      UPSTREAM_SHA: ${{ needs.check-upstream.outputs.upstream_sha }}
+
     steps:
-      - name: Checkout KWall
-        uses: actions/checkout@v4
 
       - name: Install build dependencies
         run: |
           sudo apt-get update
+
           sudo apt-get install -y \
             build-essential \
             clang \
@@ -85,26 +204,17 @@ jobs:
 
           test -d "$RUNNER_TEMP/openwrt-sdk/$SDK_NAME"
 
-      - name: Prepare build environment
+          echo "SDK_DIR=$RUNNER_TEMP/openwrt-sdk/$SDK_NAME" >> "$GITHUB_ENV"
+
+      - name: Prepare SDK feeds and source
         run: |
           set -euxo pipefail
 
-          SDK_DIR="$RUNNER_TEMP/openwrt-sdk/$SDK_NAME"
-
-          echo "SDK_DIR=$SDK_DIR" >> "$GITHUB_ENV"
-
           cd "$SDK_DIR"
-
-          echo "========== SDK directory =========="
-          pwd
-          ls -la
 
           echo "========== Initialize feeds =========="
 
-          if [ -f feeds.conf.default ]; then
-            echo "Found feeds.conf.default"
-          else
-            echo "Creating feeds.conf.default"
+          if [ ! -f feeds.conf.default ]; then
             cat > feeds.conf.default <<'EOF'
           src-git packages https://git.openwrt.org/feed/packages.git
           src-git luci https://git.openwrt.org/project/luci.git
@@ -114,13 +224,7 @@ jobs:
           fi
 
           ./scripts/feeds update -a
-
-          echo "========== Install feeds =========="
           ./scripts/feeds install -a
-
-          echo "========== Check SDK build files =========="
-          test -f include/toplevel.mk
-          test -f scripts/feeds
 
           echo "========== Clone Passwall packages =========="
 
@@ -128,30 +232,187 @@ jobs:
             https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git \
             package/kwall-packages
 
-          echo "========== Copy KWall source =========="
+          echo "========== Clone KWall upstream =========="
 
-          mkdir -p package/openwrt-kwall
+          git clone --depth=1 \
+            "$UPSTREAM_REPO" \
+            package/openwrt-kwall
 
-          rsync -av \
-            --exclude='.git' \
-            --exclude='.github' \
-            "$GITHUB_WORKSPACE/" \
-            package/openwrt-kwall/
+          git -C package/openwrt-kwall fetch --depth=1 origin "$UPSTREAM_SHA"
 
-          echo "========== Locate package Makefiles =========="
+          git -C package/openwrt-kwall checkout --detach "$UPSTREAM_SHA"
 
-          find package/openwrt-kwall \
-            -maxdepth 4 \
-            -name Makefile \
-            -print
+          ACTUAL_SHA="$(git -C package/openwrt-kwall rev-parse HEAD)"
 
-          echo "========== Verify package Makefiles =========="
+          test "$ACTUAL_SHA" = "$UPSTREAM_SHA"
+
+          echo "Upstream source: $ACTUAL_SHA"
 
           test -f package/openwrt-kwall/luci-app-kwall/Makefile
           test -f package/openwrt-kwall/sing-box-extended/Makefile
 
-          echo "========== Prepare environment completed =========="
+      # ========================================================
+      # 3. 保留 APK 版本兼容修复
+      # ========================================================
+      - name: Patch APK version and NaiveProxy configuration
+        working-directory: ${{ runner.temp }}/openwrt-sdk/openwrt-sdk-25.12.7-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64
+        run: |
+          set -euxo pipefail
 
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          # ----------------------------------------------------
+          # sing-box-extended APK version compatibility
+          # ----------------------------------------------------
+
+          path = Path("package/openwrt-kwall/sing-box-extended/Makefile")
+          text = path.read_text()
+
+          if "PKG_UPSTREAM_VERSION:=" not in text:
+
+              match = re.search(
+                  r"(?m)^PKG_VERSION:=(\S+)$",
+                  text
+              )
+
+              if not match:
+                  raise RuntimeError("Cannot find PKG_VERSION")
+
+              upstream_version = match.group(1)
+
+              version_match = re.match(
+                  r"^(\d+\.\d+\.\d+)-extended-.+$",
+                  upstream_version
+              )
+
+              if not version_match:
+                  raise RuntimeError(
+                      "Unexpected upstream version format: "
+                      + upstream_version
+                  )
+
+              apk_version = version_match.group(1)
+
+              text = re.sub(
+                  r"(?m)^PKG_VERSION:=.*$",
+                  "PKG_VERSION:=" + apk_version,
+                  text,
+                  count=1
+              )
+
+              text = re.sub(
+                  r"(?m)^(PKG_RELEASE:=.*)$",
+                  r"\1\nPKG_UPSTREAM_VERSION:=" + upstream_version,
+                  text,
+                  count=1
+              )
+
+              # Source download, build directory and Go version
+              # must continue using the complete upstream tag.
+              text = text.replace(
+                  "$(PKG_VERSION)",
+                  "$(PKG_UPSTREAM_VERSION)"
+              )
+
+              path.write_text(text)
+
+              print("APK version:", apk_version)
+              print("Upstream version:", upstream_version)
+
+          else:
+              print("Upstream version compatibility variable already exists")
+
+          # ----------------------------------------------------
+          # NaiveProxy Kconfig support
+          # ----------------------------------------------------
+
+          path = Path("package/openwrt-kwall/luci-app-kwall/Makefile")
+          text = path.read_text()
+
+          symbol = "CONFIG_PACKAGE_$(PKG_NAME)_INCLUDE_NaiveProxy"
+
+          # Add the option to PKG_CONFIG_DEPENDS.
+          config_section = text.split(
+              "define Package/$(PKG_NAME)/config",
+              1
+          )[0]
+
+          if symbol not in config_section:
+
+              marker = "CONFIG_PACKAGE_$(PKG_NAME)_Nftables_Transparent_Proxy"
+
+              if marker not in text:
+                  raise RuntimeError(
+                      "Cannot locate KWall PKG_CONFIG_DEPENDS"
+                  )
+
+              text = text.replace(
+                  marker,
+                  marker + " \\\n\t" + symbol,
+                  1
+              )
+
+          # Add the Kconfig option if the upstream Makefile
+          # has not implemented it yet.
+          if "config PACKAGE_$(PKG_NAME)_INCLUDE_NaiveProxy" not in text:
+
+              marker = "endmenu\nendef"
+
+              if marker not in text:
+                  raise RuntimeError(
+                      "Cannot locate KWall Kconfig endmenu"
+                  )
+
+              block = """
+          config PACKAGE_$(PKG_NAME)_INCLUDE_NaiveProxy
+              bool "Include NaiveProxy (Chromium network stack)"
+              depends on !(arc||armeb||loongarch64||mips||mips64||powerpc||TARGET_gemini)
+              select PACKAGE_naiveproxy
+              default n
+
+          """
+
+              text = text.replace(
+                  marker,
+                  block + marker,
+                  1
+              )
+
+          # Ensure the generated KWall APK declares NaiveProxy
+          # as a dependency when the option is enabled.
+          if "$(if $(CONFIG_PACKAGE_$(PKG_NAME)_INCLUDE_NaiveProxy),+naiveproxy)" not in text:
+
+              marker = "+openssl-util +sing-box-extended"
+
+              if marker not in text:
+                  raise RuntimeError(
+                      "Cannot locate KWall LUCI_DEPENDS"
+                  )
+
+              text = text.replace(
+                  marker,
+                  marker + " \\\n\t$(if $(CONFIG_PACKAGE_$(PKG_NAME)_INCLUDE_NaiveProxy),+naiveproxy)",
+                  1
+              )
+
+          path.write_text(text)
+
+          print("NaiveProxy Kconfig and package dependency prepared")
+          PY
+
+          echo "========== Verify patches =========="
+
+          grep -E 'PKG_VERSION|PKG_UPSTREAM_VERSION' \
+            package/openwrt-kwall/sing-box-extended/Makefile
+
+          grep -n 'INCLUDE_NaiveProxy\|naiveproxy' \
+            package/openwrt-kwall/luci-app-kwall/Makefile
+
+      # ========================================================
+      # 4. 配置完整协议
+      # ========================================================
       - name: Configure packages
         working-directory: ${{ runner.temp }}/openwrt-sdk/openwrt-sdk-25.12.7-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64
         run: |
@@ -159,15 +420,73 @@ jobs:
 
           cat >> .config <<'EOF'
 
+          # KWall packages
           CONFIG_PACKAGE_sing-box-extended=m
           CONFIG_PACKAGE_luci-app-kwall=m
+
+          # Seven baseline features
+          CONFIG_SING_BOX_EXTENDED_BUILD_CLASH_API=y
+          CONFIG_SING_BOX_EXTENDED_BUILD_GVISOR=y
+          CONFIG_SING_BOX_EXTENDED_BUILD_MASQUE=y
+          CONFIG_SING_BOX_EXTENDED_BUILD_QUIC=y
+          CONFIG_SING_BOX_EXTENDED_BUILD_SDNS=y
+          CONFIG_SING_BOX_EXTENDED_BUILD_UTLS=y
+          CONFIG_SING_BOX_EXTENDED_BUILD_WIREGUARD=y
+
+          # Large flash protocol extensions
+          CONFIG_SING_BOX_EXTENDED_BUILD_SUDOKU=y
+          CONFIG_SING_BOX_EXTENDED_BUILD_TRUSTTUNNEL=y
+          CONFIG_SING_BOX_EXTENDED_BUILD_SSH=y
+          CONFIG_SING_BOX_EXTENDED_BUILD_MIERU=y
+
+          # ACME certificate support
+          CONFIG_SING_BOX_EXTENDED_BUILD_ACME=y
+
+          # Native Chromium-based NaiveProxy
+          CONFIG_PACKAGE_luci-app-kwall_INCLUDE_NaiveProxy=y
+          CONFIG_PACKAGE_naiveproxy=m
           EOF
 
           make defconfig
 
-          echo "========== Package configuration =========="
-          grep -E 'CONFIG_PACKAGE_(luci-app-kwall|sing-box-extended)' .config || true
+          echo "========== Verify build options =========="
 
+          REQUIRED_OPTIONS=(
+            CONFIG_PACKAGE_sing-box-extended=m
+            CONFIG_PACKAGE_luci-app-kwall=m
+            CONFIG_SING_BOX_EXTENDED_BUILD_CLASH_API=y
+            CONFIG_SING_BOX_EXTENDED_BUILD_GVISOR=y
+            CONFIG_SING_BOX_EXTENDED_BUILD_MASQUE=y
+            CONFIG_SING_BOX_EXTENDED_BUILD_QUIC=y
+            CONFIG_SING_BOX_EXTENDED_BUILD_SDNS=y
+            CONFIG_SING_BOX_EXTENDED_BUILD_UTLS=y
+            CONFIG_SING_BOX_EXTENDED_BUILD_WIREGUARD=y
+            CONFIG_SING_BOX_EXTENDED_BUILD_SUDOKU=y
+            CONFIG_SING_BOX_EXTENDED_BUILD_TRUSTTUNNEL=y
+            CONFIG_SING_BOX_EXTENDED_BUILD_SSH=y
+            CONFIG_SING_BOX_EXTENDED_BUILD_MIERU=y
+            CONFIG_SING_BOX_EXTENDED_BUILD_ACME=y
+            CONFIG_PACKAGE_luci-app-kwall_INCLUDE_NaiveProxy=y
+            CONFIG_PACKAGE_naiveproxy=m
+          )
+
+          for option in "${REQUIRED_OPTIONS[@]}"; do
+            if ! grep -qx "$option" .config; then
+              echo "Missing configuration: $option"
+              exit 1
+            fi
+          done
+
+          if grep -q '^CONFIG_SING_BOX_EXTENDED_BUILD_GRPC=y' .config; then
+            echo "ERROR: Standard gRPC must remain disabled"
+            exit 1
+          fi
+
+          echo "All requested build options are enabled."
+
+      # ========================================================
+      # 5. 编译 sing-box-extended
+      # ========================================================
       - name: Build sing-box-extended
         working-directory: ${{ runner.temp }}/openwrt-sdk/openwrt-sdk-25.12.7-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64
         env:
@@ -177,6 +496,34 @@ jobs:
 
           make -j2 package/sing-box-extended/compile V=s
 
+      # ========================================================
+      # 6. 编译 NaiveProxy
+      # ========================================================
+      - name: Build NaiveProxy
+        working-directory: ${{ runner.temp }}/openwrt-sdk/openwrt-sdk-25.12.7-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64
+        run: |
+          set -euxo pipefail
+
+          NAIVE_MAKEFILE="$(find package/kwall-packages \
+            -type f \
+            -path '*/naiveproxy/Makefile' \
+            -print -quit)"
+
+          if [ -z "$NAIVE_MAKEFILE" ]; then
+            echo "NaiveProxy Makefile not found"
+            exit 1
+          fi
+
+          NAIVE_DIR="${NAIVE_MAKEFILE%/Makefile}"
+          NAIVE_TARGET="${NAIVE_DIR#./}/compile"
+
+          echo "NaiveProxy target: $NAIVE_TARGET"
+
+          make -j2 "$NAIVE_TARGET" V=s
+
+      # ========================================================
+      # 7. 编译 KWall 前端
+      # ========================================================
       - name: Build luci-app-kwall
         working-directory: ${{ runner.temp }}/openwrt-sdk/openwrt-sdk-25.12.7-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64
         run: |
@@ -184,6 +531,9 @@ jobs:
 
           make -j2 package/luci-app-kwall/compile V=s
 
+      # ========================================================
+      # 8. 收集所有 APK
+      # ========================================================
       - name: Collect APK packages
         working-directory: ${{ runner.temp }}/openwrt-sdk/openwrt-sdk-25.12.7-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64
         run: |
@@ -202,10 +552,12 @@ jobs:
             cp "$APK" "$OUT/$RELATIVE"
           done < <(find bin/packages -type f -name '*.apk' -print0)
 
-          echo "========== Verify core APKs =========="
+          echo "========== Verify required APKs =========="
 
-          find "$OUT" -name 'sing-box-extended*.apk' | grep .
-          find "$OUT" -name 'luci-app-kwall*.apk' | grep .
+          find "$OUT" -name 'luci-app-kwall-*.apk' | grep .
+          find "$OUT" -name 'luci-i18n-kwall-zh-cn-*.apk' | grep .
+          find "$OUT" -name 'sing-box-extended-*.apk' | grep .
+          find "$OUT" -name 'naiveproxy*.apk' | grep .
 
           echo "========== Generate checksums =========="
 
@@ -218,58 +570,179 @@ jobs:
 
           cat > "$OUT/BUILD-INFO.txt" <<EOF
           Project: KWall
-          Repository: $GITHUB_REPOSITORY
-          Commit: $GITHUB_SHA
+          Upstream: https://github.com/kiddin9/openwrt-kwall
+          Upstream commit: $UPSTREAM_SHA
+
           OpenWrt: $OPENWRT_VERSION
           Target: $TARGET
           Subtarget: $SUBTARGET
-          Architecture: aarch64_cortex-a53
+          Architecture: $ARCH
           Package format: APK
+
+          Sing-box baseline:
+          CLASH_API, GVISOR, MASQUE, QUIC, SDNS, UTLS, WIREGUARD
+
+          Extended protocols:
+          SUDOKU, TRUSTTUNNEL, SSH, MIERU, ACME
+
+          NaiveProxy: enabled
+          Standard gRPC: disabled
+
           Build time: $(date -u '+%Y-%m-%d %H:%M:%S UTC')
           EOF
 
           echo "========== Final APK files =========="
           find "$OUT" -type f -name '*.apk'
 
-          echo "========== SHA256SUMS =========="
-          cat "$OUT/SHA256SUMS"
-
-      - name: Upload APK artifacts
+      - name: Upload complete build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: KWall-OpenWrt-25.12.7-aarch64_cortex-a53
+          name: KWall-OpenWrt-${{ env.OPENWRT_VERSION }}-${{ env.ARCH }}
           path: output/
           if-no-files-found: error
           retention-days: 30
 
+  # ============================================================
+  # 9. 编译成功后自动创建 GitHub Release
+  # ============================================================
   release:
     name: Publish GitHub Release
-    needs: build
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.release }}
+    needs:
+      - check-upstream
+      - build
+
+    if: needs.build.result == 'success'
+
     runs-on: ubuntu-24.04
 
     permissions:
       contents: write
 
+    env:
+      UPSTREAM_SHA: ${{ needs.check-upstream.outputs.upstream_sha }}
+      UPSTREAM_SHORT: ${{ needs.check-upstream.outputs.upstream_short }}
+
     steps:
+
       - name: Download build artifacts
         uses: actions/download-artifact@v4
         with:
-          name: KWall-OpenWrt-25.12.7-aarch64_cortex-a53
+          name: KWall-OpenWrt-${{ env.OPENWRT_VERSION }}-${{ env.ARCH }}
           path: output/
 
-      - name: Publish Release
+      - name: Prepare Release assets
+        run: |
+          set -euxo pipefail
+
+          mkdir -p release-assets
+
+          copy_required() {
+            PATTERN="$1"
+
+            mapfile -t MATCHES < <(
+              find output -type f -name "$PATTERN" | sort
+            )
+
+            if [ "${#MATCHES[@]}" -ne 1 ]; then
+              echo "Expected exactly one file matching $PATTERN"
+              printf '%s\n' "${MATCHES[@]}"
+              exit 1
+            fi
+
+            cp "${MATCHES[0]}" release-assets/
+          }
+
+          # Three main KWall packages
+          copy_required 'luci-app-kwall-*.apk'
+          copy_required 'luci-i18n-kwall-zh-cn-*.apk'
+          copy_required 'sing-box-extended-*.apk'
+
+          # Native NaiveProxy client
+          copy_required 'naiveproxy*.apk'
+
+          # Optional base LuCI Chinese translation
+          while IFS= read -r FILE; do
+            [ -n "$FILE" ] && cp "$FILE" release-assets/
+          done < <(
+            find output -type f -name 'luci-i18n-base-zh-cn-*.apk'
+          )
+
+          cp output/BUILD-INFO.txt release-assets/
+
+          (
+            cd release-assets
+            sha256sum *.apk > SHA256SUMS
+          )
+
+          echo "========== Release files =========="
+          ls -lh release-assets/
+
+      - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euxo pipefail
 
-          SHORT_SHA="${GITHUB_SHA::7}"
           BUILD_TIME="$(date -u '+%Y%m%d-%H%M%S')"
-          TAG="kwall-${OPENWRT_VERSION}-${BUILD_TIME}-${SHORT_SHA}"
+
+          TAG="kwall-openwrt-${OPENWRT_VERSION}-${UPSTREAM_SHORT}-${GITHUB_RUN_NUMBER}"
+
+          cat > release-notes.md <<EOF
+          # KWall for OpenWrt ${OPENWRT_VERSION}
+
+          Automatically built from the upstream KWall repository.
+
+          ## Build information
+
+          - Upstream: https://github.com/kiddin9/openwrt-kwall
+          - Upstream commit: ${UPSTREAM_SHA}
+          - OpenWrt SDK: ${OPENWRT_VERSION}
+          - Target: ${TARGET}/${SUBTARGET}
+          - Architecture: ${ARCH}
+          - Build time: ${BUILD_TIME} UTC
+
+          ## Included packages
+
+          - luci-app-kwall
+          - luci-i18n-kwall-zh-cn
+          - sing-box-extended
+          - NaiveProxy
+
+          ## Enabled sing-box features
+
+          Baseline:
+          - Clash API
+          - gVisor
+          - MASQUE
+          - QUIC
+          - SDNS
+          - uTLS
+          - WireGuard
+
+          Large-flash extensions:
+          - Sudoku
+          - TrustTunnel
+          - SSH
+          - Mieru
+          - ACME
+
+          NaiveProxy:
+          - Native Chromium network stack client
+
+          Standard gRPC remains disabled; built-in grpc-lite is retained.
+
+          ## Checksums
+
+          See SHA256SUMS.
+
+          ## Compatibility
+
+          Built for OpenWrt ${OPENWRT_VERSION}, mediatek/filogic,
+          aarch64_cortex-a53, APK package format.
+          EOF
 
           mapfile -d '' ASSETS < <(
-            find output -type f -print0 | sort -z
+            find release-assets -maxdepth 1 -type f -print0 | sort -z
           )
 
           test "${#ASSETS[@]}" -gt 0
@@ -277,11 +750,7 @@ jobs:
           gh release create "$TAG" \
             "${ASSETS[@]}" \
             --target "$GITHUB_SHA" \
-            --title "KWall OpenWrt ${OPENWRT_VERSION} - ${SHORT_SHA}" \
-            --notes "KWall APK build for OpenWrt ${OPENWRT_VERSION}.
+            --title "KWall OpenWrt ${OPENWRT_VERSION} - ${UPSTREAM_SHORT}" \
+            --notes-file release-notes.md
 
-          Target: ${TARGET}/${SUBTARGET}
-          Architecture: aarch64_cortex-a53
-          Commit: ${GITHUB_SHA}
-
-          Includes APK packages, SHA256SUMS and BUILD-INFO.txt."
+          echo "Release published: $TAG"
