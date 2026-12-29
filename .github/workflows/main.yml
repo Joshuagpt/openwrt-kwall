@@ -418,8 +418,11 @@ jobs:
           set -euxo pipefail
           CRONET_COMMIT="${CRONET_VERSION##*-}"
           test "${#CRONET_COMMIT}" -ge 12
+          CRONET_FULL_COMMIT="$(curl -fsSL "https://api.github.com/repos/SagerNet/cronet-go/commits/$CRONET_COMMIT" | jq -r '.sha')"
+          test "${#CRONET_FULL_COMMIT}" -eq 40
+          echo "Resolved Cronet commit: $CRONET_FULL_COMMIT"
           git clone https://github.com/SagerNet/cronet-go.git cronet-go
-          git -C cronet-go fetch --depth=1 origin "$CRONET_COMMIT"
+          git -C cronet-go fetch --depth=1 origin "$CRONET_FULL_COMMIT"
           git -C cronet-go switch --detach FETCH_HEAD
           git -C cronet-go submodule update --init --recursive
           cd cronet-go
