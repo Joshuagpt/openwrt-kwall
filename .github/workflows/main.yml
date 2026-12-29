@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: '构建完成后是否发布 GitHub Release'
+        description: 'Build and publish GitHub Release'
         required: false
         default: false
         type: boolean
@@ -34,7 +34,7 @@ env:
 
 jobs:
   build:
-    name: Build OpenWrt 25.12.7 APK
+    name: Build KWall APK
     runs-on: ubuntu-24.04
     timeout-minutes: 360
 
@@ -52,7 +52,6 @@ jobs:
             bison \
             g++ \
             gawk \
-            gcc-multilib \
             gettext \
             git \
             libncurses-dev \
@@ -69,7 +68,7 @@ jobs:
 
       - name: Download OpenWrt SDK
         run: |
-          set -e
+          set -euxo pipefail
 
           SDK_URL="https://downloads.openwrt.org/releases/${OPENWRT_VERSION}/targets/${TARGET}/${SUBTARGET}/${SDK_NAME}.tar.zst"
 
@@ -80,91 +79,122 @@ jobs:
             | sha256sum -c -
 
           mkdir -p "$RUNNER_TEMP/openwrt-sdk"
+
           tar --zstd -xf "$RUNNER_TEMP/openwrt-sdk.tar.zst" \
             -C "$RUNNER_TEMP/openwrt-sdk"
 
+          test -d "$RUNNER_TEMP/openwrt-sdk/$SDK_NAME"
+
       - name: Prepare build environment
         run: |
-          set -e
+          set -euxo pipefail
 
           SDK_DIR="$RUNNER_TEMP/openwrt-sdk/$SDK_NAME"
 
           echo "SDK_DIR=$SDK_DIR" >> "$GITHUB_ENV"
 
-          test -d "$SDK_DIR"
-          test -f "$SDK_DIR/feeds/luci/luci.mk"
-          test -f "$SDK_DIR/feeds/packages/lang/golang/golang-package.mk"
+          cd "$SDK_DIR"
+
+          echo "========== SDK directory =========="
+          pwd
+          ls -la
+
+          echo "========== Initialize feeds =========="
+
+          if [ -f feeds.conf.default ]; then
+            echo "Found feeds.conf.default"
+          else
+            echo "Creating feeds.conf.default"
+            cat > feeds.conf.default <<'EOF'
+          src-git packages https://git.openwrt.org/feed/packages.git
+          src-git luci https://git.openwrt.org/project/luci.git
+          src-git routing https://git.openwrt.org/feed/routing.git
+          src-git telephony https://git.openwrt.org/feed/telephony.git
+          EOF
+          fi
+
+          ./scripts/feeds update -a
+
+          echo "========== Install feeds =========="
+          ./scripts/feeds install -a
+
+          echo "========== Check SDK build files =========="
+          test -f include/toplevel.mk
+          test -f scripts/feeds
+
+          echo "========== Clone Passwall packages =========="
 
           git clone --depth=1 \
             https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git \
-            "$SDK_DIR/package/kwall-packages"
+            package/kwall-packages
 
-          mkdir -p "$SDK_DIR/package/openwrt-kwall"
-          rsync -a \
+          echo "========== Copy KWall source =========="
+
+          mkdir -p package/openwrt-kwall
+
+          rsync -av \
             --exclude='.git' \
             --exclude='.github' \
             "$GITHUB_WORKSPACE/" \
-            "$SDK_DIR/package/openwrt-kwall/"
+            package/openwrt-kwall/
 
-          test -f "$SDK_DIR/package/openwrt-kwall/luci-app-kwall/Makefile"
-          test -f "$SDK_DIR/package/openwrt-kwall/sing-box-extended/Makefile"
+          echo "========== Locate package Makefiles =========="
+
+          find package/openwrt-kwall \
+            -maxdepth 4 \
+            -name Makefile \
+            -print
+
+          echo "========== Verify package Makefiles =========="
+
+          test -f package/openwrt-kwall/luci-app-kwall/Makefile
+          test -f package/openwrt-kwall/sing-box-extended/Makefile
+
+          echo "========== Prepare environment completed =========="
 
       - name: Configure packages
         working-directory: ${{ runner.temp }}/openwrt-sdk/openwrt-sdk-25.12.7-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64
         run: |
-          set -e
+          set -euxo pipefail
 
           cat >> .config <<'EOF'
 
-          # KWall packages
           CONFIG_PACKAGE_sing-box-extended=m
           CONFIG_PACKAGE_luci-app-kwall=m
-
-          # KWall nftables transparent proxy
-          CONFIG_PACKAGE_luci-app-kwall_Nftables_Transparent_Proxy=y
-
-          # sing-box-extended essential features
-          CONFIG_SING_BOX_EXTENDED_BUILD_CLASH_API=y
-          CONFIG_SING_BOX_EXTENDED_BUILD_GVISOR=y
-          CONFIG_SING_BOX_EXTENDED_BUILD_MASQUE=y
-          CONFIG_SING_BOX_EXTENDED_BUILD_QUIC=y
-          CONFIG_SING_BOX_EXTENDED_BUILD_SDNS=y
-          CONFIG_SING_BOX_EXTENDED_BUILD_UTLS=y
-          CONFIG_SING_BOX_EXTENDED_BUILD_WIREGUARD=y
-
-          # Additional protocol support
-          CONFIG_SING_BOX_EXTENDED_BUILD_ACME=y
-          CONFIG_SING_BOX_EXTENDED_BUILD_SSH=y
-          CONFIG_SING_BOX_EXTENDED_BUILD_MIERU=y
-          CONFIG_SING_BOX_EXTENDED_BUILD_SUDOKU=y
-          CONFIG_SING_BOX_EXTENDED_BUILD_TRUSTTUNNEL=y
           EOF
 
           make defconfig
 
-          echo "========== KWall configuration =========="
-          grep -E 'CONFIG_(PACKAGE_(luci-app-kwall|sing-box-extended)|SING_BOX_EXTENDED_BUILD_)' .config
+          echo "========== Package configuration =========="
+          grep -E 'CONFIG_PACKAGE_(luci-app-kwall|sing-box-extended)' .config || true
 
       - name: Build sing-box-extended
         working-directory: ${{ runner.temp }}/openwrt-sdk/openwrt-sdk-25.12.7-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64
         env:
           GOMAXPROCS: '2'
         run: |
-          set -e
+          set -euxo pipefail
+
           make -j2 package/sing-box-extended/compile V=s
 
       - name: Build luci-app-kwall
         working-directory: ${{ runner.temp }}/openwrt-sdk/openwrt-sdk-25.12.7-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64
         run: |
-          set -e
+          set -euxo pipefail
+
           make -j2 package/luci-app-kwall/compile V=s
 
       - name: Collect APK packages
         working-directory: ${{ runner.temp }}/openwrt-sdk/openwrt-sdk-25.12.7-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64
         run: |
-          set -e
+          set -euxo pipefail
+
           OUT="$GITHUB_WORKSPACE/output"
           mkdir -p "$OUT"
+
+          echo "========== Collect APK files =========="
+
+          find bin/packages -type f -name '*.apk' -print
 
           while IFS= read -r -d '' APK; do
             RELATIVE="${APK#bin/packages/}"
@@ -172,8 +202,12 @@ jobs:
             cp "$APK" "$OUT/$RELATIVE"
           done < <(find bin/packages -type f -name '*.apk' -print0)
 
+          echo "========== Verify core APKs =========="
+
           find "$OUT" -name 'sing-box-extended*.apk' | grep .
           find "$OUT" -name 'luci-app-kwall*.apk' | grep .
+
+          echo "========== Generate checksums =========="
 
           (
             cd "$OUT"
@@ -185,21 +219,19 @@ jobs:
           cat > "$OUT/BUILD-INFO.txt" <<EOF
           Project: KWall
           Repository: $GITHUB_REPOSITORY
-          Branch: $GITHUB_REF_NAME
           Commit: $GITHUB_SHA
           OpenWrt: $OPENWRT_VERSION
           Target: $TARGET
           Subtarget: $SUBTARGET
           Architecture: aarch64_cortex-a53
           Package format: APK
-
           Build time: $(date -u '+%Y-%m-%d %H:%M:%S UTC')
           EOF
 
-          echo "========== Generated APK files =========="
+          echo "========== Final APK files =========="
           find "$OUT" -type f -name '*.apk'
 
-          echo "========== SHA256 =========="
+          echo "========== SHA256SUMS =========="
           cat "$OUT/SHA256SUMS"
 
       - name: Upload APK artifacts
@@ -226,11 +258,11 @@ jobs:
           name: KWall-OpenWrt-25.12.7-aarch64_cortex-a53
           path: output/
 
-      - name: Create GitHub Release
+      - name: Publish Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -e
+          set -euxo pipefail
 
           SHORT_SHA="${GITHUB_SHA::7}"
           BUILD_TIME="$(date -u '+%Y%m%d-%H%M%S')"
@@ -240,16 +272,7 @@ jobs:
             find output -type f -print0 | sort -z
           )
 
-          if [ "${#ASSETS[@]}" -eq 0 ]; then
-            echo "No release assets found!"
-            exit 1
-          fi
-
-          echo "========== Release tag =========="
-          echo "$TAG"
-
-          echo "========== Release assets =========="
-          printf '%s\n' "${ASSETS[@]}"
+          test "${#ASSETS[@]}" -gt 0
 
           gh release create "$TAG" \
             "${ASSETS[@]}" \
@@ -261,4 +284,4 @@ jobs:
           Architecture: aarch64_cortex-a53
           Commit: ${GITHUB_SHA}
 
-          Includes compiled APK packages, SHA256SUMS and BUILD-INFO.txt."
+          Includes APK packages, SHA256SUMS and BUILD-INFO.txt."
