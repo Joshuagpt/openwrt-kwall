@@ -264,6 +264,7 @@ jobs:
           python3 - <<'PY'
           import re
           from pathlib import Path
+          bs = chr(92)
           path = Path("package/openwrt-kwall/sing-box-extended/Makefile")
           text = path.read_text()
           if "PKG_UPSTREAM_VERSION:=" not in text:
@@ -279,7 +280,7 @@ jobs:
           if symbol not in text:
               marker = "PKG_BUILD_DEPENDS:=golang/host"
               if marker not in text: raise RuntimeError("PKG_BUILD_DEPENDS missing")
-              text = text.replace(marker, symbol + " \\\n\t" + marker, 1)
+              text = text.replace(marker, symbol + " " + bs + "\n\t" + marker, 1)
           if "config SING_BOX_EXTENDED_BUILD_NAIVE" not in text:
               marker = "    config SING_BOX_EXTENDED_BUILD_WIREGUARD"
               if marker not in text: raise RuntimeError("Kconfig marker missing")
@@ -287,13 +288,20 @@ jobs:
               text = text.replace(marker, block + marker, 1)
           tag = "$(if $(CONFIG_SING_BOX_EXTENDED_BUILD_NAIVE),with_naive_outbound with_musl)"
           if tag not in text:
-              marker = "\t$(if $(CONFIG_SING_BOX_EXTENDED_BUILD_WIREGUARD),with_wireguard) \\\n"
+              marker = "\t$(if $(CONFIG_SING_BOX_EXTENDED_BUILD_WIREGUARD),with_wireguard) " + bs + "\n"
               if marker not in text: raise RuntimeError("Go tags marker missing")
-              text = text.replace(marker, "\t" + tag + " \\\n" + marker, 1)
+              text = text.replace(marker, "\t" + tag + " " + bs + "\n" + marker, 1)
           if "CRONET_CGO_LDFLAGS" not in text:
               marker = "include $(TOPDIR)/feeds/packages/lang/golang/golang-package.mk"
               if marker not in text: raise RuntimeError("golang-package.mk include missing")
-              block = (marker + "\n\n" + "# Cronet ARM64 musl toolchain for NaiveProxy outbound.\n" + "ifeq ($(CONFIG_SING_BOX_EXTENDED_BUILD_NAIVE),y)\n" + "GO_PKG_TARGET_VARS += \\\n" + "\tCC=\\"$(CRONET_CC)\\" \\\n" + "\tCXX=\\"$(CRONET_CXX)\\" \\\n" + "\tCGO_LDFLAGS=\\"$(CRONET_CGO_LDFLAGS)\\"\n" + "endif")
+              block = (marker + "\n\n" +
+                       "# Cronet ARM64 musl toolchain for NaiveProxy outbound.\n" +
+                       "ifeq ($(CONFIG_SING_BOX_EXTENDED_BUILD_NAIVE),y)\n" +
+                       "GO_PKG_TARGET_VARS += " + bs + "\n" +
+                       "\tCC=\"$(CRONET_CC)\" " + bs + "\n" +
+                       "\tCXX=\"$(CRONET_CXX)\" " + bs + "\n" +
+                       "\tCGO_LDFLAGS=\"$(CRONET_CGO_LDFLAGS)\"\n" +
+                       "endif")
               text = text.replace(marker, block, 1)
           path.write_text(text)
           print("NaiveProxy outbound enabled inside sing-box-extended")
@@ -388,11 +396,18 @@ jobs:
         id: cronet
         working-directory: ${{ runner.temp }}/openwrt-sdk/openwrt-sdk-25.12.7-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64
         run: |
-          set -euo pipefail
-          GO_MOD="package/openwrt-kwall/sing-box-extended/go.mod"
+          set -euxo pipefail
+          SB_MAKEFILE="package/openwrt-kwall/sing-box-extended/Makefile"
+          UPSTREAM_VERSION="$(sed -n 's/^PKG_UPSTREAM_VERSION:=//p' "$SB_MAKEFILE")"
+          test -n "$UPSTREAM_VERSION"
+          curl -fL "https://codeload.github.com/shtorm-7/sing-box-extended/tar.gz/v${UPSTREAM_VERSION}" -o "$RUNNER_TEMP/sing-box-source.tar.gz"
+          mkdir -p "$RUNNER_TEMP/sing-box-source"
+          tar -xzf "$RUNNER_TEMP/sing-box-source.tar.gz" --strip-components=1 -C "$RUNNER_TEMP/sing-box-source"
+          GO_MOD="$RUNNER_TEMP/sing-box-source/go.mod"
           CRONET_VERSION="$(awk '$1 == "github.com/sagernet/cronet-go" { print $2; exit }' "$GO_MOD")"
           test -n "$CRONET_VERSION"
           echo "version=$CRONET_VERSION" >> "$GITHUB_OUTPUT"
+          echo "Using Cronet module $CRONET_VERSION"
 
       - name: Prepare Cronet Linux ARM64 musl toolchain
         working-directory: ${{ runner.temp }}
