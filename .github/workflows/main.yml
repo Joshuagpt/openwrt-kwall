@@ -419,7 +419,8 @@ jobs:
           CRONET_COMMIT="${CRONET_VERSION##*-}"
           test "${#CRONET_COMMIT}" -ge 12
           git clone https://github.com/SagerNet/cronet-go.git cronet-go
-          git -C cronet-go checkout --detach "$CRONET_COMMIT"
+          git -C cronet-go fetch --depth=1 origin "$CRONET_COMMIT"
+          git -C cronet-go switch --detach FETCH_HEAD
           git -C cronet-go submodule update --init --recursive
           cd cronet-go
           go run ./cmd/build-naive --target=linux/arm64 --libc=musl download-toolchain
