@@ -7,7 +7,8 @@
 * **`luci-app-kwall`**：按需懒加载 LuCI 控制面板、全协议订阅与配置转换引擎、三级自适应无损重载管线、`fw4 / nftables` 原子透明转发脚本与二阶智能选路守护进程。
 * **`sing-box-extended`**：针对路由器闪存与内存深度精简的 `shtorm-7/sing-box-extended` 核心软件包，内置无损依赖裁剪补丁与 `kwall_slim` 编译标签双向感知机制。
 
-> **项目渊源与独立维护声明**：本项目基于 [Openwrt-Passwall/openwrt-passwall](https://github.com/Openwrt-Passwall/openwrt-passwall)（`GPL-3.0`）与 [shtorm-7/sing-box-extended](https://github.com/shtorm-7/sing-box-extended)（`GPL-3.0-or-later`）深度重构与二次开发，由 **kiddin9（Kwrt / [openwrt.ai](https://openwrt.ai/)）** 独立维护，与上游项目无隶属关系；相关问题与建议请在本仓库或 Kwrt 社区反馈。
+> **项目渊源与上游声明**：本项目源自 [kiddin9/openwrt-kwall](https://github.com/kiddin9/openwrt-kwall)，其代码基于 [Openwrt-Passwall/openwrt-passwall](https://github.com/Openwrt-Passwall/openwrt-passwall)（`GPL-3.0`）与 [shtorm-7/sing-box-extended](https://github.com/shtorm-7/sing-box-extended)（`GPL-3.0-or-later`）进行重构与二次开发。上游项目由 **kiddin9（Kwrt / [openwrt.ai](https://openwrt.ai/)）** 维护；本仓库是独立 fork，由仓库所有者维护本仓库的代码调整、构建工作流与 APK 软件源发布。上游项目及原作者的版权和许可声明保持不变。
+
 ## KWall OpenWrt 25.12 APK 软件源
 
 本仓库提供面向 **OpenWrt 25.12** 的第三方 APK 软件源，软件包由本仓库的 GitHub Actions 从已发布的 Release 构建索引并发布到 GitHub Pages。
@@ -38,7 +39,6 @@
 
 > 软件包以 [GitHub Releases](https://github.com/Joshuagpt/openwrt-kwall/releases) 中的发布版本为准；软件源主页会显示最近一次发布所对应的 Release。
 
-**本仓库维护说明**：本仓库是 KWall 上游项目的独立 fork，由仓库所有者维护本仓库的代码调整、构建工作流与 APK 软件源发布。上游项目及其原作者的版权和许可声明保持不变。
 
 
 ## 一、 100% 独立命名空间与零冲突隔离
