@@ -8,6 +8,38 @@
 * **`sing-box-extended`**：针对路由器闪存与内存深度精简的 `shtorm-7/sing-box-extended` 核心软件包，内置无损依赖裁剪补丁与 `kwall_slim` 编译标签双向感知机制。
 
 > **项目渊源与独立维护声明**：本项目基于 [Openwrt-Passwall/openwrt-passwall](https://github.com/Openwrt-Passwall/openwrt-passwall)（`GPL-3.0`）与 [shtorm-7/sing-box-extended](https://github.com/shtorm-7/sing-box-extended)（`GPL-3.0-or-later`）深度重构与二次开发，由 **kiddin9（Kwrt / [openwrt.ai](https://openwrt.ai/)）** 独立维护，与上游项目无隶属关系；相关问题与建议请在本仓库或 Kwrt 社区反馈。
+## KWall OpenWrt 25.12 APK 软件源
+
+本仓库提供面向 **OpenWrt 25.12** 的第三方 APK 软件源，软件包由本仓库的 GitHub Actions 从已发布的 Release 构建索引并发布到 GitHub Pages。
+
+| 项目 | 信息 |
+| :--- | :--- |
+| 软件源索引（packages.adb） | [打开 APK 软件源索引](https://joshuagpt.github.io/openwrt-kwall/25.12/aarch64_cortex-a53/packages.adb) |
+| 签名公钥 | [下载 kwall-repo.pem](https://joshuagpt.github.io/openwrt-kwall/kwall-repo.pem) |
+| 软件源主页 | [KWall APK Feed](https://joshuagpt.github.io/openwrt-kwall/) |
+| 适用版本 | OpenWrt 25.12.x |
+| 目标平台 | mediatek/filogic |
+| 软件包架构 | aarch64_cortex-a53 |
+| 包管理器 | apk |
+
+### 当前发布的软件包
+
+- **luci-app-kwall**：KWall LuCI 主程序
+- **luci-i18n-kwall-zh-cn**：简体中文语言包
+- **sing-box-extended**：KWall 定制版 sing-box 核心
+
+### 使用说明与注意事项
+
+1. 请先确认设备运行 **OpenWrt 25.12.x**，且软件包架构为 **aarch64_cortex-a53**；其他版本或架构请勿直接使用此索引。
+2. 将软件源公钥加入设备的 APK 信任密钥目录后，再配置并更新此软件源。具体操作请以设备当前 OpenWrt 25.12 的 APK 配置为准。
+3. 这是由本仓库维护的**第三方软件源**，并非 OpenWrt 官方软件源。安装前请检查软件包版本、依赖关系及其对现有系统组件的影响。
+4. 当前索引中的 **sing-box-extended** 与 OpenWrt 官方 **sing-box** 是不同的软件包。若设备已安装其他 sing-box 核心，请先核对包间冲突、替换关系和版本要求，不要直接覆盖现有可用环境。
+5. **kwall-repo.pem** 是公开签名公钥，可以分发；用于签名的私钥必须由仓库维护者妥善保管，**不得上传到仓库或公开分享**。
+
+> 软件包以 [GitHub Releases](https://github.com/Joshuagpt/openwrt-kwall/releases) 中的发布版本为准；软件源主页会显示最近一次发布所对应的 Release。
+
+**本仓库维护说明**：本仓库是 KWall 上游项目的独立 fork，由仓库所有者维护本仓库的代码调整、构建工作流与 APK 软件源发布。上游项目及其原作者的版权和许可声明保持不变。
+
 
 ## 一、 100% 独立命名空间与零冲突隔离
 
