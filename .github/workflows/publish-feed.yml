@@ -1,0 +1,158 @@
+name: Publish KWall APK Feed
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag (leave empty to use the latest Release)'
+        required: false
+        type: string
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: kwall-apk-feed
+  cancel-in-progress: false
+
+env:
+  OPENWRT_VERSION: '25.12.7'
+  TARGET: 'mediatek'
+  SUBTARGET: 'filogic'
+  ARCH: 'aarch64_cortex-a53'
+  SDK_NAME: 'openwrt-sdk-25.12.7-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64'
+  SDK_SHA256: 'de190954b4beff475f1b1a4dcd076ad55612a66ab3db4e01abada876ef8348bb'
+
+jobs:
+  publish-feed:
+    name: Build and publish signed APK feed
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Select existing Release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+          EVENT_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+
+          TAG="${INPUT_TAG:-${EVENT_TAG:-}}"
+          if [ -z "$TAG" ]; then
+            TAG="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq '.tag_name')"
+          fi
+          test -n "$TAG"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Using existing Release: $TAG"
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wget zstd openssl
+
+      - name: Download existing Release APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p repo/25.12/${ARCH}
+          gh release download "$RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern '*.apk' \
+            --dir repo/25.12/${ARCH}
+
+          APK_DIR="repo/25.12/${ARCH}"
+          test "$(find "$APK_DIR" -maxdepth 1 -type f -name '*.apk' | wc -l)" -eq 3
+          test "$(find "$APK_DIR" -maxdepth 1 -type f -name 'luci-app-kwall-*.apk' | wc -l)" -eq 1
+          test "$(find "$APK_DIR" -maxdepth 1 -type f -name 'luci-i18n-kwall-zh-cn-*.apk' | wc -l)" -eq 1
+          test "$(find "$APK_DIR" -maxdepth 1 -type f -name 'sing-box-extended-*.apk' | wc -l)" -eq 1
+          ls -lh "$APK_DIR"
+
+      - name: Download OpenWrt SDK host apk tool
+        run: |
+          set -euo pipefail
+          SDK_URL="https://downloads.openwrt.org/releases/${OPENWRT_VERSION}/targets/${TARGET}/${SUBTARGET}/${SDK_NAME}.tar.zst"
+          wget -q --show-progress "$SDK_URL" -O "$RUNNER_TEMP/openwrt-sdk.tar.zst"
+          echo "${SDK_SHA256}  $RUNNER_TEMP/openwrt-sdk.tar.zst" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/openwrt-sdk"
+          tar --zstd -xf "$RUNNER_TEMP/openwrt-sdk.tar.zst" -C "$RUNNER_TEMP/openwrt-sdk"
+          echo "SDK_DIR=$RUNNER_TEMP/openwrt-sdk/$SDK_NAME" >> "$GITHUB_ENV"
+          test -x "$RUNNER_TEMP/openwrt-sdk/$SDK_NAME/staging_dir/host/bin/apk"
+
+      - name: Generate signed APK repository index
+        env:
+          APK_SIGNING_KEY: ${{ secrets.APK_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${APK_SIGNING_KEY:-}" ]; then
+            echo "::error::Repository secret APK_SIGNING_KEY is missing."
+            exit 1
+          fi
+
+          KEY_FILE="$RUNNER_TEMP/kwall-repo-private.pem"
+          PUB_FILE="$RUNNER_TEMP/kwall-repo.pem"
+          printf '%s\n' "$APK_SIGNING_KEY" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+
+          openssl ec -in "$KEY_FILE" -check -noout
+          openssl ec -in "$KEY_FILE" -pubout -out "$PUB_FILE"
+
+          APK_TOOL="$SDK_DIR/staging_dir/host/bin/apk"
+          APK_DIR="$GITHUB_WORKSPACE/repo/25.12/$ARCH"
+
+          cd "$APK_DIR"
+          "$APK_TOOL" mkndx \
+            --root "$SDK_DIR" \
+            --keys-dir "$SDK_DIR" \
+            --allow-untrusted \
+            --sign "$KEY_FILE" \
+            --output packages.adb \
+            *.apk
+
+          test -s packages.adb
+          "$APK_TOOL" adbdump packages.adb
+          cp "$PUB_FILE" "$GITHUB_WORKSPACE/repo/kwall-repo.pem"
+          (
+            sha256sum *.apk packages.adb > SHA256SUMS
+          )
+          echo "Signed packages.adb generated:"
+          ls -lh packages.adb *.apk SHA256SUMS
+
+      - name: Prepare GitHub Pages content
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          cat > repo/index.html <<EOF
+          <!doctype html>
+          <html lang="en">
+          <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KWall OpenWrt APK Feed</title></head>
+          <body>
+          <h1>KWall OpenWrt APK Feed</h1>
+          <p>OpenWrt 25.12.7 · mediatek/filogic · aarch64_cortex-a53</p>
+          <p>Published from Release: <a href="https://github.com/${GITHUB_REPOSITORY}/releases/tag/${RELEASE_TAG}">${RELEASE_TAG}</a></p>
+          <p>Repository index: <a href="25.12/aarch64_cortex-a53/packages.adb">packages.adb</a></p>
+          <p>Signing public key: <a href="kwall-repo.pem">kwall-repo.pem</a></p>
+          </body></html>
+          EOF
+          touch repo/.nojekyll
+          cat > repo/README.txt <<'EOF'
+          KWall third-party APK feed for OpenWrt 25.12.7
+          Architecture: aarch64_cortex-a53
+          Feed URL: https://joshuagpt.github.io/openwrt-kwall/25.12/aarch64_cortex-a53/packages.adb
+          Public key: https://joshuagpt.github.io/openwrt-kwall/kwall-repo.pem
+          Keep the official OpenWrt repositories enabled for dependencies.
+          EOF
+
+      - name: Publish GitHub Pages branch
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: ./repo
+          force_orphan: true
+          commit_message: 'Publish KWall APK feed from ${{ steps.release.outputs.tag }}'
