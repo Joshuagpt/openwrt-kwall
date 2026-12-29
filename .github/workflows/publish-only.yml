@@ -1,0 +1,185 @@
+name: Publish Existing KWall Artifact
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Successful build run ID whose artifact should be published"
+        required: true
+        default: "52506520810"
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: kwall-publish-existing-artifact
+  cancel-in-progress: false
+
+env:
+  OPENWRT_VERSION: "25.12.7"
+  TARGET: "mediatek"
+  SUBTARGET: "filogic"
+  ARCH: "aarch64_cortex-a53"
+  ARTIFACT_NAME: "KWall-OpenWrt-25.12.7-aarch64_cortex-a53"
+
+jobs:
+  publish:
+    name: Publish existing APK artifact (no rebuild)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Validate source run and artifact
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+        run: |
+          set -euo pipefail
+
+          [[ "$SOURCE_RUN_ID" =~ ^[0-9]+$ ]] || {
+            echo "Invalid source_run_id"
+            exit 1
+          }
+
+          RUN_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/$SOURCE_RUN_ID")"
+          RUN_NUMBER="$(jq -r '.run_number' <<< "$RUN_JSON")"
+          RUN_SHA="$(jq -r '.head_sha' <<< "$RUN_JSON")"
+          RUN_STATUS="$(jq -r '.status' <<< "$RUN_JSON")"
+
+          if [ "$RUN_STATUS" != "completed" ]; then
+            echo "Source run is not completed: $RUN_STATUS"
+            exit 1
+          fi
+
+          JOBS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/$SOURCE_RUN_ID/jobs?per_page=100")"
+          BUILD_RESULT="$(jq -r '[.jobs[] | select(.name == "Build KWall APK")][0].conclusion // "missing"' <<< "$JOBS_JSON")"
+
+          if [ "$BUILD_RESULT" != "success" ]; then
+            echo "Build job did not succeed: $BUILD_RESULT"
+            exit 1
+          fi
+
+          ARTIFACTS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/$SOURCE_RUN_ID/artifacts?per_page=100")"
+          ARTIFACT="$(jq -c --arg name "$ARTIFACT_NAME" '[.artifacts[] | select(.name == $name and .expired == false)][0] // empty' <<< "$ARTIFACTS_JSON")"
+
+          if [ -z "$ARTIFACT" ]; then
+            echo "Required artifact is missing or expired: $ARTIFACT_NAME"
+            exit 1
+          fi
+
+          echo "run_number=$RUN_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "upstream_sha=$RUN_SHA" >> "$GITHUB_OUTPUT"
+          echo "artifact_id=$(jq -r '.id' <<< "$ARTIFACT")" >> "$GITHUB_OUTPUT"
+
+          echo "Source run: $SOURCE_RUN_ID (run #$RUN_NUMBER)"
+          echo "Upstream commit: $RUN_SHA"
+          echo "Artifact ID: $(jq -r '.id' <<< "$ARTIFACT")"
+          echo "Artifact size: $(jq -r '.size_in_bytes' <<< "$ARTIFACT") bytes"
+
+      - name: Download existing build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ env.ARTIFACT_NAME }}
+          run-id: ${{ inputs.source_run_id }}
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
+          path: output/
+
+      - name: Prepare and verify Release assets
+        env:
+          EXPECTED_UPSTREAM_SHA: ${{ steps.source.outputs.upstream_sha }}
+        run: |
+          set -euo pipefail
+
+          test -s output/BUILD-INFO.txt
+          grep -Fqx "Upstream commit: $EXPECTED_UPSTREAM_SHA" output/BUILD-INFO.txt
+
+          mkdir -p release-assets
+
+          copy_required() {
+            local pattern="$1"
+            mapfile -t matches < <(find output -type f -name "$pattern" | sort)
+            if [ "${#matches[@]}" -ne 1 ]; then
+              echo "Expected exactly one file matching $pattern"
+              printf '%s\n' "${matches[@]}"
+              exit 1
+            fi
+            cp "${matches[0]}" release-assets/
+          }
+
+          copy_required 'luci-app-kwall-*.apk'
+          copy_required 'luci-i18n-kwall-zh-cn-*.apk'
+          copy_required 'sing-box-extended-*.apk'
+          cp output/BUILD-INFO.txt release-assets/
+
+          (
+            cd release-assets
+            sha256sum *.apk > SHA256SUMS
+            sha256sum -c SHA256SUMS
+          )
+
+          test "$(find release-assets -maxdepth 1 -name '*.apk' | wc -l)" -eq 3
+          ls -lh release-assets/
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_NUMBER: ${{ steps.source.outputs.run_number }}
+          UPSTREAM_SHA: ${{ steps.source.outputs.upstream_sha }}
+        run: |
+          set -euo pipefail
+
+          UPSTREAM_SHORT="${UPSTREAM_SHA:0:12}"
+          TAG="kwall-openwrt-${OPENWRT_VERSION}-${UPSTREAM_SHORT}-${SOURCE_RUN_NUMBER}"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release already exists: $TAG"
+            exit 1
+          fi
+
+          cat > release-notes.md <<EOF
+          # KWall for OpenWrt ${OPENWRT_VERSION}
+
+          Published from an existing successful GitHub Actions build artifact.
+          No compilation was performed by this workflow.
+
+          ## Build information
+          - Upstream: https://github.com/kiddin9/openwrt-kwall
+          - Upstream commit: ${UPSTREAM_SHA}
+          - Source workflow run: #${SOURCE_RUN_NUMBER}
+          - OpenWrt: ${OPENWRT_VERSION}
+          - Target: ${TARGET}/${SUBTARGET}
+          - Architecture: ${ARCH}
+          - Package format: APK
+
+          ## Included packages
+          - luci-app-kwall
+          - luci-i18n-kwall-zh-cn
+          - sing-box-extended
+
+          ## Enabled sing-box features
+          - Clash API, gVisor, MASQUE, QUIC, SDNS, uTLS, WireGuard
+          - Sudoku, TrustTunnel, SSH, Mieru, ACME
+
+          Standard gRPC is disabled; built-in grpc-lite is retained.
+
+          Verify package checksums with SHA256SUMS.
+          EOF
+
+          mapfile -d '' ASSETS < <(find release-assets -maxdepth 1 -type f -print0 | sort -z)
+          test "${#ASSETS[@]}" -eq 5
+
+          gh release create "$TAG" \
+            "${ASSETS[@]}" \
+            --target "$GITHUB_SHA" \
+            --title "KWall OpenWrt ${OPENWRT_VERSION} - ${UPSTREAM_SHORT}" \
+            --notes-file release-notes.md
+
+          echo "Published: $TAG"
