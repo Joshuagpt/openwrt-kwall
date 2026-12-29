@@ -1,3 +1,4 @@
+
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Copyright (C) 2022-2023 ImmortalWrt.org
@@ -5,17 +6,22 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=sing-box-extended
-PKG_VERSION:=1.14.10-extended-2.7.6
+
+# APK-compatible package version
+PKG_VERSION:=1.14.10
 PKG_RELEASE:=5
 
-PKG_SOURCE:=sing-box-extended-$(PKG_VERSION).tar.gz
-PKG_SOURCE_URL:=https://codeload.github.com/shtorm-7/sing-box-extended/tar.gz/v$(PKG_VERSION)?
+# Actual upstream version/tag
+PKG_UPSTREAM_VERSION:=1.14.10-extended-2.7.6
+
+PKG_SOURCE:=sing-box-extended-$(PKG_UPSTREAM_VERSION).tar.gz
+PKG_SOURCE_URL:=https://codeload.github.com/shtorm-7/sing-box-extended/tar.gz/v$(PKG_UPSTREAM_VERSION)?
 PKG_HASH:=skip
-PKG_BUILD_DIR:=$(BUILD_DIR)/sing-box-extended-$(PKG_VERSION)
+PKG_BUILD_DIR:=$(BUILD_DIR)/sing-box-extended-$(PKG_UPSTREAM_VERSION)
 
 PKG_LICENSE:=GPL-3.0-or-later
 PKG_LICENSE_FILES:=LICENSE
-PKG_MAINTAINER:=Tianling Shen <cnsztl@immortalwrt.org>
+PKG_MAINTAINER:=Tianling Shen &lt;cnsztl@immortalwrt.org&gt;
 
 PKG_CONFIG_DEPENDS:= \
 	CONFIG_SING_BOX_EXTENDED_BUILD_ACME \
@@ -46,7 +52,7 @@ GO_PKG:=github.com/sagernet/sing-box
 GO_PKG_BUILD_PKG:=$(GO_PKG)/cmd/sing-box
 GO_PKG_LDFLAGS:=-s -w -buildid= -checklinkname=0
 GO_PKG_LDFLAGS_X:= \
-	$(GO_PKG)/constant.Version=$(PKG_VERSION) \
+	$(GO_PKG)/constant.Version=$(PKG_UPSTREAM_VERSION) \
 	runtime.godebugDefault=multipathtcp=0,tlssha1=1
 
 include $(INCLUDE_DIR)/package.mk
