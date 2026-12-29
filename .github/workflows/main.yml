@@ -253,6 +253,23 @@ jobs:
           test -f package/openwrt-kwall/luci-app-kwall/Makefile
           test -f package/openwrt-kwall/sing-box-extended/Makefile
 
+          echo "========== Align optional tcping fallback =========="
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("package/openwrt-kwall/luci-app-kwall/Makefile")
+          text = path.read_text()
+          old = "+resolveip +tcping +lyaml"
+          new = "+resolveip +lyaml"
+          if old not in text:
+              raise SystemExit("Expected upstream tcping dependency was not found; refusing to patch")
+          text = text.replace(old, new, 1)
+          path.write_text(text)
+          if "+tcping" in path.read_text():
+              raise SystemExit("tcping dependency remains in KWall Makefile")
+          print("Removed obsolete hard dependency: tcping is only a fallback when nixio.socket is unavailable.")
+          PY
+          grep -A2 '^LUCI_DEPENDS' package/openwrt-kwall/luci-app-kwall/Makefile
+
       # ========================================================
       # 3. 保留 APK 版本兼容修复
       # ========================================================
@@ -299,6 +316,10 @@ jobs:
           CONFIG_PACKAGE_sing-box-extended=m
           CONFIG_PACKAGE_luci-app-kwall=m
 
+          # Required and optional external KWall components
+          CONFIG_PACKAGE_chinadns-ng=m
+          CONFIG_PACKAGE_naiveproxy=m
+
           # Seven baseline features
           CONFIG_SING_BOX_EXTENDED_BUILD_CLASH_API=y
           CONFIG_SING_BOX_EXTENDED_BUILD_GVISOR=y
@@ -326,6 +347,8 @@ jobs:
           REQUIRED_OPTIONS=(
             CONFIG_PACKAGE_sing-box-extended=m
             CONFIG_PACKAGE_luci-app-kwall=m
+            CONFIG_PACKAGE_chinadns-ng=m
+            CONFIG_PACKAGE_naiveproxy=m
             CONFIG_SING_BOX_EXTENDED_BUILD_CLASH_API=y
             CONFIG_SING_BOX_EXTENDED_BUILD_GVISOR=y
             CONFIG_SING_BOX_EXTENDED_BUILD_MASQUE=y
@@ -353,6 +376,17 @@ jobs:
           fi
 
           echo "All requested build options are enabled."
+
+      - name: Build external KWall components
+        working-directory: ${{ runner.temp }}/openwrt-sdk/openwrt-sdk-25.12.7-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64
+        run: |
+          set -euxo pipefail
+
+          # ChinaDNS-NG is a hard runtime dependency of luci-app-kwall.
+          make -j2 package/chinadns-ng/compile V=s
+
+          # NaiveProxy is published as an optional standalone client package.
+          make -j2 package/naiveproxy/compile V=s
 
       - name: Build sing-box-extended
         working-directory: ${{ runner.temp }}/openwrt-sdk/openwrt-sdk-25.12.7-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64
@@ -392,9 +426,19 @@ jobs:
 
           echo "========== Verify required APKs =========="
 
-          find "$OUT" -name 'luci-app-kwall-*.apk' | grep .
-          find "$OUT" -name 'luci-i18n-kwall-zh-cn-*.apk' | grep .
-          find "$OUT" -name 'sing-box-extended-*.apk' | grep .
+          for pattern in \
+            'luci-app-kwall-*.apk' \
+            'luci-i18n-kwall-zh-cn-*.apk' \
+            'sing-box-extended-*.apk' \
+            'chinadns-ng-*.apk' \
+            'naiveproxy-*.apk'; do
+            mapfile -t MATCHES < <(find "$OUT" -type f -name "$pattern" | sort)
+            if [ "${#MATCHES[@]}" -ne 1 ]; then
+              echo "Expected exactly one APK matching $pattern"
+              printf '%s\n' "${MATCHES[@]}"
+              exit 1
+            fi
+          done
 
           echo "========== Generate checksums =========="
 
@@ -423,6 +467,15 @@ jobs:
           SUDOKU, TRUSTTUNNEL, SSH, MIERU, ACME
 
           Standard gRPC: disabled
+
+          Additional packages:
+          - chinadns-ng: required by luci-app-kwall
+          - naiveproxy: optional standalone Chromium-based client
+          - tcping: intentionally omitted; KWall uses nixio.socket and only
+            falls back to tcping when nixio.socket is unavailable
+
+          Native sing-box Naive outbound: not enabled in this build
+          (requires with_naive_outbound and a compatible Cronet build).
 
           Build time: $(date -u '+%Y-%m-%d %H:%M:%S UTC')
           EOF
@@ -498,7 +551,8 @@ jobs:
           copy_required 'luci-app-kwall-*.apk'
           copy_required 'luci-i18n-kwall-zh-cn-*.apk'
           copy_required 'sing-box-extended-*.apk'
-
+          copy_required 'chinadns-ng-*.apk'
+          copy_required 'naiveproxy-*.apk'
 
           cp output/BUILD-INFO.txt release-assets/
 
@@ -539,6 +593,12 @@ jobs:
           - luci-app-kwall
           - luci-i18n-kwall-zh-cn
           - sing-box-extended
+          - chinadns-ng (required KWall DNS component)
+          - naiveproxy (optional standalone client package)
+
+          tcping is intentionally not bundled: current KWall code uses the
+          native nixio.socket TCP probe and only has tcping as a fallback.
+          Native sing-box Naive outbound is not enabled in this build.
 
           ## Enabled sing-box features
 
