@@ -301,6 +301,9 @@ jobs:
                        "GO_PKG_TARGET_VARS += " + bs + "\n" +
                        "\tCC=\"$(CRONET_CC)\" " + bs + "\n" +
                        "\tCXX=\"$(CRONET_CXX)\" " + bs + "\n" +
+                       "\tCGO_CFLAGS=\\\"\\\" " + bs + "\\n" +
+                       "\tCGO_CPPFLAGS=\\\"\\\" " + bs + "\\n" +
+                       "\tCGO_CXXFLAGS=\\\"\\\" " + bs + "\\n" +
                        "\tCGO_LDFLAGS=\"$(CRONET_CGO_LDFLAGS)\"\n" +
                        "endif")
               text = text.replace(marker, block, 1)
