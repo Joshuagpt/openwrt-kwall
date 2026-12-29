@@ -23,6 +23,43 @@
 | 软件包架构 | aarch64_cortex-a53 |
 | 包管理器 | apk |
 
+### 添加软件源（OpenWrt 25.12）
+
+操作方式与 Nikki 等第三方软件源类似：**添加一次签名公钥和软件源地址**，之后即可通过 LuCI「系统 → 软件包」刷新列表、搜索和管理软件包。OpenWrt 25.12 使用 APK 包管理器，以下命令适用于本仓库当前发布的 `aarch64_cortex-a53` 软件源。
+
+先通过 SSH 登录路由器，执行：
+
+```sh
+# 1. 下载并检查 KWall 软件源签名公钥
+mkdir -p /etc/apk/keys
+wget -O /tmp/kwall-repo.pem \
+  https://joshuagpt.github.io/openwrt-kwall/kwall-repo.pem &&
+grep -q "BEGIN PUBLIC KEY" /tmp/kwall-repo.pem &&
+grep -q "END PUBLIC KEY" /tmp/kwall-repo.pem &&
+cp /tmp/kwall-repo.pem /etc/apk/keys/kwall-repo.pem
+
+# 2. 添加 KWall APK 软件源（重复执行不会重复写入）
+mkdir -p /etc/apk/repositories.d
+KWALL_REPO='https://joshuagpt.github.io/openwrt-kwall/25.12/aarch64_cortex-a53/packages.adb'
+touch /etc/apk/repositories.d/kwall.list
+grep -qxF "$KWALL_REPO" /etc/apk/repositories.d/kwall.list ||
+  echo "$KWALL_REPO" >> /etc/apk/repositories.d/kwall.list
+
+# 3. 更新软件包索引
+apk update
+
+# 4. 查询 KWall 软件包，确认软件源已生效（此步骤不会安装软件）
+apk search -x luci-app-kwall
+apk search -x luci-i18n-kwall-zh-cn
+apk search -x sing-box-extended
+```
+
+如果 `apk update` 成功，且上述查询能找到对应软件包，就表示软件源已添加成功。之后可在 LuCI「系统 → 软件包」中刷新并搜索 `kwall`。
+
+**重要：首次验证时不要直接安装软件包。** 尤其是 `sing-box-extended`：它是 KWall 配套的定制核心，当前发布版本可能与设备上已有的官方 `sing-box` 冲突或发生替换。请先核对版本、依赖和冲突关系，再决定是否安装。添加软件源和更新索引本身不会替换现有核心。
+
+如需移除该软件源，可删除 `/etc/apk/repositories.d/kwall.list` 和 `/etc/apk/keys/kwall-repo.pem`，再执行 `apk update`；这不会自动卸载已经安装的软件包。
+
 ### 当前发布的软件包
 
 - **luci-app-kwall**：KWall LuCI 主程序
@@ -32,7 +69,7 @@
 ### 使用说明与注意事项
 
 1. 请先确认设备运行 **OpenWrt 25.12.x**，且软件包架构为 **aarch64_cortex-a53**；其他版本或架构请勿直接使用此索引。
-2. 将软件源公钥加入设备的 APK 信任密钥目录后，再配置并更新此软件源。具体操作请以设备当前 OpenWrt 25.12 的 APK 配置为准。
+2. 按照下方“添加软件源”步骤导入签名公钥并配置软件源，然后更新 APK 索引。
 3. 这是由本仓库维护的**第三方软件源**，并非 OpenWrt 官方软件源。安装前请检查软件包版本、依赖关系及其对现有系统组件的影响。
 4. 当前索引中的 **sing-box-extended** 与 OpenWrt 官方 **sing-box** 是不同的软件包。若设备已安装其他 sing-box 核心，请先核对包间冲突、替换关系和版本要求，不要直接覆盖现有可用环境。
 5. **kwall-repo.pem** 是公开签名公钥，可以分发；用于签名的私钥必须由仓库维护者妥善保管，**不得上传到仓库或公开分享**。
