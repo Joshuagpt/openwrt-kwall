@@ -256,7 +256,7 @@ jobs:
       # ========================================================
       # 3. 保留 APK 版本兼容修复
       # ========================================================
-      - name: Patch APK version and enable built-in NaiveProxy
+      - name: Patch APK version for OpenWrt APK compatibility
         working-directory: ${{ runner.temp }}/openwrt-sdk/openwrt-sdk-25.12.7-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64
         run: |
           set -euxo pipefail
@@ -264,7 +264,6 @@ jobs:
           python3 - <<'PY'
           import re
           from pathlib import Path
-          bs = chr(92)
           path = Path("package/openwrt-kwall/sing-box-extended/Makefile")
           text = path.read_text()
           if "PKG_UPSTREAM_VERSION:=" not in text:
@@ -276,48 +275,15 @@ jobs:
               text = re.sub(r"(?m)^PKG_VERSION:=.*$", "PKG_VERSION:=" + v.group(1), text, count=1)
               text = re.sub(r"(?m)^(PKG_RELEASE:=.*)$", r"\1\nPKG_UPSTREAM_VERSION:=" + upstream, text, count=1)
               text = text.replace("$(PKG_VERSION)", "$(PKG_UPSTREAM_VERSION)")
-          symbol = "CONFIG_SING_BOX_EXTENDED_BUILD_NAIVE"
-          if symbol not in text:
-              marker = "\tCONFIG_SING_BOX_EXTENDED_BUILD_WIREGUARD\n"
-              if marker not in text: raise RuntimeError("PKG_CONFIG_DEPENDS marker missing")
-              replacement = "\tCONFIG_SING_BOX_EXTENDED_BUILD_WIREGUARD " + bs + "\n\t" + symbol + "\n"
-              text = text.replace(marker, replacement, 1)
-          if "config SING_BOX_EXTENDED_BUILD_NAIVE" not in text:
-              marker = "    config SING_BOX_EXTENDED_BUILD_WIREGUARD"
-              if marker not in text: raise RuntimeError("Kconfig marker missing")
-              block = "    config SING_BOX_EXTENDED_BUILD_NAIVE\n    bool \"Build with NaiveProxy outbound (Cronet, musl)\"\n    default n\n\n"
-              text = text.replace(marker, block + marker, 1)
-          tag = "$(if $(CONFIG_SING_BOX_EXTENDED_BUILD_NAIVE),with_naive_outbound with_musl)"
-          if tag not in text:
-              marker = "\t$(if $(CONFIG_SING_BOX_EXTENDED_BUILD_WIREGUARD),with_wireguard) " + bs + "\n"
-              if marker not in text: raise RuntimeError("Go tags marker missing")
-              text = text.replace(marker, "\t" + tag + " " + bs + "\n" + marker, 1)
-          if "CRONET_CGO_LDFLAGS" not in text:
-              marker = "include $(TOPDIR)/feeds/packages/lang/golang/golang-package.mk"
-              if marker not in text: raise RuntimeError("golang-package.mk include missing")
-              block = (marker + "\n\n" +
-                       "# Cronet ARM64 musl toolchain for NaiveProxy outbound.\n" +
-                       "ifeq ($(CONFIG_SING_BOX_EXTENDED_BUILD_NAIVE),y)\n" +
-                       "GO_PKG_TARGET_VARS += " + bs + "\n" +
-                       "\tCC=\"$(CRONET_CC)\" " + bs + "\n" +
-                       "\tCXX=\"$(CRONET_CXX)\" " + bs + "\n" +
-                       "\tCGO_CFLAGS= " + bs + "\n" +
-                       "\tCGO_CPPFLAGS= " + bs + "\n" +
-                       "\tCGO_CXXFLAGS= " + bs + "\n" +
-                       "\tCGO_LDFLAGS=\"$(CRONET_CGO_LDFLAGS)\"\n" +
-                       "endif")
-              text = text.replace(marker, block, 1)
           path.write_text(text)
-          print("NaiveProxy outbound enabled inside sing-box-extended")
-          PY
+          print("OpenWrt APK version compatibility patch applied")
+          PYPY
 
           echo "========== Verify patches =========="
 
           grep -E 'PKG_VERSION|PKG_UPSTREAM_VERSION' \
             package/openwrt-kwall/sing-box-extended/Makefile
 
-          grep -n 'BUILD_NAIVE\|with_naive_outbound\|with_musl' \
-            package/openwrt-kwall/sing-box-extended/Makefile
 
       # ========================================================
       # 4. 配置完整协议
@@ -351,8 +317,6 @@ jobs:
           # ACME certificate support
           CONFIG_SING_BOX_EXTENDED_BUILD_ACME=y
 
-          # NaiveProxy outbound built into sing-box-extended
-          CONFIG_SING_BOX_EXTENDED_BUILD_NAIVE=y
           EOF
 
           make defconfig
@@ -374,7 +338,6 @@ jobs:
             CONFIG_SING_BOX_EXTENDED_BUILD_SSH=y
             CONFIG_SING_BOX_EXTENDED_BUILD_MIERU=y
             CONFIG_SING_BOX_EXTENDED_BUILD_ACME=y
-            CONFIG_SING_BOX_EXTENDED_BUILD_NAIVE=y
           )
 
           for option in "${REQUIRED_OPTIONS[@]}"; do
@@ -391,67 +354,14 @@ jobs:
 
           echo "All requested build options are enabled."
 
-      - name: Set up Go for Cronet toolchain
-        uses: actions/setup-go@v6
-        with:
-          go-version: '1.26.4'
-
-      - name: Read exact Cronet dependency version
-        id: cronet
-        working-directory: ${{ runner.temp }}/openwrt-sdk/openwrt-sdk-25.12.7-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64
-        run: |
-          set -euxo pipefail
-          SB_MAKEFILE="package/openwrt-kwall/sing-box-extended/Makefile"
-          UPSTREAM_VERSION="$(sed -n 's/^PKG_UPSTREAM_VERSION:=//p' "$SB_MAKEFILE")"
-          test -n "$UPSTREAM_VERSION"
-          curl -fL "https://codeload.github.com/shtorm-7/sing-box-extended/tar.gz/v${UPSTREAM_VERSION}" -o "$RUNNER_TEMP/sing-box-source.tar.gz"
-          mkdir -p "$RUNNER_TEMP/sing-box-source"
-          tar -xzf "$RUNNER_TEMP/sing-box-source.tar.gz" --strip-components=1 -C "$RUNNER_TEMP/sing-box-source"
-          GO_MOD="$RUNNER_TEMP/sing-box-source/go.mod"
-          CRONET_VERSION="$(awk '$1 == "github.com/sagernet/cronet-go" { print $2; exit }' "$GO_MOD")"
-          test -n "$CRONET_VERSION"
-          echo "version=$CRONET_VERSION" >> "$GITHUB_OUTPUT"
-          echo "Using Cronet module $CRONET_VERSION"
-
-      - name: Prepare Cronet Linux ARM64 musl toolchain
-        working-directory: ${{ runner.temp }}
-        env:
-          CRONET_VERSION: ${{ steps.cronet.outputs.version }}
-        run: |
-          set -euxo pipefail
-          CRONET_COMMIT="${CRONET_VERSION##*-}"
-          test "${#CRONET_COMMIT}" -ge 12
-          CRONET_FULL_COMMIT="$(curl -fsSL "https://api.github.com/repos/SagerNet/cronet-go/commits/$CRONET_COMMIT" | jq -r '.sha')"
-          test "${#CRONET_FULL_COMMIT}" -eq 40
-          echo "Resolved Cronet commit: $CRONET_FULL_COMMIT"
-          git clone https://github.com/SagerNet/cronet-go.git cronet-go
-          git -C cronet-go fetch --depth=1 origin "$CRONET_FULL_COMMIT"
-          git -C cronet-go switch --detach FETCH_HEAD
-          git -C cronet-go submodule update --init --recursive
-          cd cronet-go
-          go run ./cmd/build-naive --target=linux/arm64 --libc=musl download-toolchain
-          eval "$(go run ./cmd/build-naive --target=linux/arm64 --libc=musl env --export)"
-          test -x naiveproxy/src/third_party/llvm-build/Release+Asserts/bin/clang
-          test -d naiveproxy/src/out/sysroot-build/openwrt/23.05.5/aarch64
-          {
-            echo "CRONET_CC=$CC"
-            echo "CRONET_CXX=$CXX"
-            echo "CRONET_CGO_LDFLAGS=$CGO_LDFLAGS"
-          } >> "$GITHUB_ENV"
-
-      # ========================================================
-      # 5. Build sing-box-extended with built-in NaiveProxy
-      # ========================================================
-      - name: Build sing-box-extended (NaiveProxy built in)
+      - name: Build sing-box-extended
         working-directory: ${{ runner.temp }}/openwrt-sdk/openwrt-sdk-25.12.7-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64
         env:
           GOMAXPROCS: '2'
         run: |
           set -euxo pipefail
-          test -n "${CRONET_CC:-}"
-          test -n "${CRONET_CXX:-}"
-          test -n "${CRONET_CGO_LDFLAGS:-}"
           make -j2 package/sing-box-extended/compile V=s
+
       - name: Build luci-app-kwall
         working-directory: ${{ runner.temp }}/openwrt-sdk/openwrt-sdk-25.12.7-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64
         run: |
@@ -512,7 +422,6 @@ jobs:
           Extended protocols:
           SUDOKU, TRUSTTUNNEL, SSH, MIERU, ACME
 
-          NaiveProxy outbound: built into sing-box-extended (Cronet, Linux ARM64 musl)
           Standard gRPC: disabled
 
           Build time: $(date -u '+%Y-%m-%d %H:%M:%S UTC')
@@ -584,12 +493,6 @@ jobs:
           copy_required 'luci-i18n-kwall-zh-cn-*.apk'
           copy_required 'sing-box-extended-*.apk'
 
-          # Optional base LuCI Chinese translation
-          while IFS= read -r FILE; do
-            [ -n "$FILE" ] && cp "$FILE" release-assets/
-          done < <(
-            find output -type f -name 'luci-i18n-base-zh-cn-*.apk'
-          )
 
           cp output/BUILD-INFO.txt release-assets/
 
@@ -630,7 +533,6 @@ jobs:
           - luci-app-kwall
           - luci-i18n-kwall-zh-cn
           - sing-box-extended
-          - NaiveProxy outbound built into sing-box-extended
 
           ## Enabled sing-box features
 
@@ -650,7 +552,6 @@ jobs:
           - Mieru
           - ACME
 
-          NaiveProxy outbound is compiled into sing-box-extended using Cronet for Linux ARM64 musl.
 
           Standard gRPC remains disabled; built-in grpc-lite is retained.
 
