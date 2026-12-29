@@ -277,7 +277,7 @@ jobs:
               text = text.replace("$(PKG_VERSION)", "$(PKG_UPSTREAM_VERSION)")
           path.write_text(text)
           print("OpenWrt APK version compatibility patch applied")
-          PYPY
+          PY
 
           echo "========== Verify patches =========="
 
