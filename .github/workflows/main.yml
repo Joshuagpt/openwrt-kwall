@@ -278,9 +278,10 @@ jobs:
               text = text.replace("$(PKG_VERSION)", "$(PKG_UPSTREAM_VERSION)")
           symbol = "CONFIG_SING_BOX_EXTENDED_BUILD_NAIVE"
           if symbol not in text:
-              marker = "PKG_BUILD_DEPENDS:=golang/host"
-              if marker not in text: raise RuntimeError("PKG_BUILD_DEPENDS missing")
-              text = text.replace(marker, symbol + " " + bs + "\n\t" + marker, 1)
+              marker = "\tCONFIG_SING_BOX_EXTENDED_BUILD_WIREGUARD\n"
+              if marker not in text: raise RuntimeError("PKG_CONFIG_DEPENDS marker missing")
+              replacement = "\tCONFIG_SING_BOX_EXTENDED_BUILD_WIREGUARD " + bs + "\n\t" + symbol + "\n"
+              text = text.replace(marker, replacement, 1)
           if "config SING_BOX_EXTENDED_BUILD_NAIVE" not in text:
               marker = "    config SING_BOX_EXTENDED_BUILD_WIREGUARD"
               if marker not in text: raise RuntimeError("Kconfig marker missing")
@@ -422,7 +423,7 @@ jobs:
           git -C cronet-go submodule update --init --recursive
           cd cronet-go
           go run ./cmd/build-naive --target=linux/arm64 --libc=musl download-toolchain
-          eval "$(go run ./cmd/build-naive --target=linux/arm64 --libc=musl env)"
+          eval "$(go run ./cmd/build-naive --target=linux/arm64 --libc=musl env --export)"
           test -x naiveproxy/src/third_party/llvm-build/Release+Asserts/bin/clang
           test -d naiveproxy/src/out/sysroot-build/openwrt/23.05.5/aarch64
           {
